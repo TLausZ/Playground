@@ -33,6 +33,20 @@ or try the live versions: **<https://tlausz.github.io/Playground/>**
 </tr>
 <tr>
 <td colspan="2" valign="top">
+  <a href="hairlines/">
+    <img src="hairlines/preview.webp" alt="Hairlines">
+  </a>
+  <h3><a href="hairlines/">Hairlines</a></h3>
+  <p>
+    All twenty-seven isometric line figures from Lucas Marques' hairline on
+    one page. They answer the pointer, and one slider sets how strongly.<br>
+    readme: <a href="hairlines/README.md">/hairlines/README.md</a><br>
+    live: <a href="https://tlausz.github.io/Playground/hairlines/">/hairlines/</a>
+  </p>
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
   <a href="sliced-Portrait/">
     <img src="sliced-Portrait/preview.webp" alt="Sliced Portrait">
   </a>

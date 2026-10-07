@@ -28,6 +28,14 @@ Physik: Schwerkraft `G` 520, Rückprall `E` 0.56. Solange der Zeiger auf dem B i
 
 Testen: Ein Claude-in-Chrome-Tab im Hintergrund liefert keine Frames (`visibilityState` hidden), Headless Chrome mit `--dump-dom` auch nicht. Für Bewegungstests in einer Kopie `requestAnimationFrame` durch einen 16-ms-Timer ersetzen und Pointer-Events per `dispatchEvent` auslösen.
 
+### Eigene Figur: `hamster.html`
+
+Gleicher Weg wie beim B: Quelle `hamster.js`, mit `build.mjs` bauen, `hairline-hamster.html` in `hamster.html` umbenennen, `validate.mjs` laufen lassen.
+
+Ein Drahtrad, Achse entlang y, auf einem Pfosten über einer Bodenplatte. Hinten eine gefüllte Scheibe mit sechs Speichen, vorne nur der Ring, dazwischen 16 Sprossen. Der Hamster besteht aus konvexen Hüllen von Ellipsoiden (`ell` plus `hull`): Körper (Rumpf und Brust), Kopf mit breiter Schnauze für die Backentaschen als eigene Platte darüber, Ohren, Pfoten. Die Pfoten werden vor dem Körper gezeichnet, damit sie nur unten hervorschauen; vor dem Körper gemalt hingen sie lose darunter. Das Auge ist der helle Punkt, die Ruhemarke nach Regel 04. Die Sprossen werden jedes Frame nach Tiefe sortiert (`near`, Blickrichtung der 2:1-Kamera): näher als der Hamster heisst danach malen.
+
+Tempo: eine weiche, kritisch gedämpfte Feder (k 1.4, c 2.4) auf Umdrehungen pro Sekunde. Hover setzt das Ziel auf den Sliderwert (0.6/1/1.6), Verlassen auf 0. So steigt das Tempo über rund fünf Sekunden an und läuft ebenso aus, wie vom User gewünscht («je länger hover desto schneller»). Mit dem Tempo reitet der Hamster bis 22° die Vorderseite hoch, die Beine traben (drei Schritte pro Radumdrehung). Trefferfläche ist die Bounding-Box des Rads, das sich nicht bewegt.
+
 ## Regeln
 
 - Version im CDN-Pfad gepinnt lassen. Ohne Version zieht jsDelivr das neuste Release, und eine neue Major-Version kann Figuren umbenennen.

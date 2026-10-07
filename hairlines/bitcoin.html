@@ -719,8 +719,8 @@ var HL = (() => {
 </script>
 <script type="module" id="hl-figure">
 /**
- * Bitcoin: a thick, rounded ₿ standing on a round plinth, tilted 14° as the
- * mark is. The pointer over it makes it hop like a rubber ball: it squashes
+ * Bitcoin: a thick, rounded ₿ standing on a round plinth, upright. The
+ * pointer over it makes it hop like a rubber ball: it squashes
  * on every landing and springs back with a wobble, and while the pointer
  * stays it keeps hopping. When the pointer leaves, each bounce keeps a little
  * over half its speed until the ₿ lies still. The slider is the hop height.
@@ -737,7 +737,7 @@ const {
 } = HL;
 
 const PR = 36, PH = 6, PB = 1.8;                  // the plinth: radius, height, crease inset
-const D = 7, TURN = 40, TILT = 14, S = 1.95, B = 1.6; // depth, turn off facing the camera, the mark's lean, scale, crease inset
+const D = 7, TURN = 40, TILT = 0, S = 1.95, B = 1.6; // depth, turn off facing the camera, the mark's lean, scale, crease inset
 const G = 520, E = 0.56;                          // gravity in units/s²; a rubber ball keeps about half its speed per bounce
 
 const arc = (cx, cz, r, a0, a1, n = 14) =>

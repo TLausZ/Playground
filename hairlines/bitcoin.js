@@ -1,24 +1,25 @@
 /**
- * Bitcoin: a thick, rounded ₿ standing on a round plinth, upright. The
- * pointer over it makes it hop like a rubber ball: it squashes
- * on every landing and springs back with a wobble, and while the pointer
- * stays it keeps hopping. When the pointer leaves, each bounce keeps a little
- * over half its speed until the ₿ lies still. The slider is the hop height.
+ * Bitcoin: a thick, rounded ₿ lying flat on the ground, face up, its top
+ * away along the floor. The pointer over it makes it hop like a rubber ball: it
+ * squashes on every landing, thinner and wider, and springs back with a
+ * wobble, and while the pointer stays it keeps hopping. When the pointer
+ * leaves, each bounce keeps a little over half its speed until the ₿ lies
+ * still. Its outline, dashed on the ground, marks where it lands. The slider
+ * is the hop height.
  *
- * The solid is an extrusion of the glyph's outline. Its silhouette on screen
- * is the outline swept along the depth: each edge that faces the depth is
- * pushed back by it, the vertices where that flips get a joining edge, and
- * the loops a concave corner makes are cut. It is built once; a hop only
- * moves and squashes the group, and strokes do not scale.
+ * The solid is an extrusion of the glyph's outline, straight up. Its
+ * silhouette on screen is the top face swept down along the thickness: each
+ * edge that faces down is pushed by it, the vertices where that flips get a
+ * joining edge, and the loops a concave corner makes are cut. It is rebuilt
+ * only while the squash moves; a hop only moves the group.
  */
 const {
-  Cam, circ, clamp, facing, fillet, fit, open, poly, prism, proj, rad, spring, stepS,
-  reducedMotion, disposer, mk, pointer, put, register, solid,
+  Cam, clamp, fillet, fit, open, poly, proj, rad, spring, stepS,
+  reducedMotion, disposer, mk, pointer, register,
 } = HL;
 
-const PR = 36, PH = 6, PB = 1.8;                  // the plinth: radius, height, crease inset
-const D = 7, TURN = 40, TILT = 0, S = 1.95, B = 1.6; // depth, turn off facing the camera, the mark's lean, scale, crease inset
-const G = 520, E = 0.56;                          // gravity in units/s²; a rubber ball keeps about half its speed per bounce
+const D = 7, S = 2.3, B = 1.6;   // thickness, scale, crease inset
+const G = 520, E = 0.56;          // gravity in units/s²; a rubber ball keeps about half its speed per bounce
 
 const arc = (cx, cz, r, a0, a1, n = 14) =>
   Array.from({ length: n + 1 }, (_, i) => { const a = rad(a0 + ((a1 - a0) * i) / n); return [cx + r * Math.cos(a), cz + r * Math.sin(a), 0]; });
@@ -34,12 +35,11 @@ const HOLES = [
   [[12, 27, 2], ...arc(20.5, 18.5, 8.5, 90, -90, 10), [12, 10, 2]],
 ];
 
-/** Rounds the corners, drops repeated points, and leans the glyph by TILT about its middle. */
+/** Rounds the corners, drops repeated points, and centres the glyph, a little wider than a type B. */
 function shape(pts) {
   const r = fillet(pts.map((p) => [p[0], p[1]]), pts.map((p) => p[2]), 3)
     .filter((p, i, a) => Math.hypot(p[0] - a[(i + 1) % a.length][0], p[1] - a[(i + 1) % a.length][1]) > 0.05);
-  const c = Math.cos(rad(TILT)), n = Math.sin(rad(TILT));
-  return r.map(([s, z]) => [(s - 17) * 1.12 * c + (z - 34.5) * n, -(s - 17) * 1.12 * n + (z - 34.5) * c]);
+  return r.map(([s, z]) => [(s - 17) * 1.12, z - 34.5]);
 }
 /** Each point moved b into the material, which lies left of the direction of travel in every ring. */
 const inset = (R, b) => R.map((p, i) => {
@@ -67,8 +67,23 @@ function untangle(L) {
   }
   return L;
 }
+/** What of a convex counter stays open through the solid: the counter cut by itself moved by d (Sutherland–Hodgman). */
+function through(R, d) {
+  const M = R.map((p) => add(p, d, 1)), side = (a, b, p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+  let out = R;
+  for (let i = 0; i < M.length && out.length; i++) {
+    const a0 = M[i], a1 = M[(i + 1) % M.length], src = out;
+    out = [];
+    src.forEach((p, j) => {
+      const q = src[(j + 1) % src.length], sp = side(a0, a1, p), sq = side(a0, a1, q);
+      if (sp <= 0) out.push(p);
+      if ((sp < 0) !== (sq < 0) && sp !== sq) { const t = sp / (sp - sq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    });
+  }
+  return out;
+}
 /** The ring swept along d: what it covers on screen between the front face and the back. */
-function sweep(R, d, hole) {
+function sweep(R, d) {
   const f = faces(R, d), out = [], still = [];
   R.forEach((p, i) => {
     const was = f[(i + R.length - 1) % R.length];
@@ -76,69 +91,66 @@ function sweep(R, d, hole) {
     out.push(add(p, d, was));
     if (f[i] !== was) { if (!f[i]) still.push(out.length); out.push(add(p, d, f[i])); }
   });
-  // Start where the result surely passes: the unmoved point farthest back along d for the outline, farthest along it for a counter.
-  const dot = (i) => (out[i][0] * d[0] + out[i][1] * d[1]) * (hole ? 1 : -1);
+  // Start where the result surely passes: the unmoved point farthest back along d.
+  const dot = (i) => -(out[i][0] * d[0] + out[i][1] * d[1]);
   const k = still.reduce((m, i) => (dot(i) > dot(m) ? i : m), still[0]);
   return untangle(out.slice(k).concat(out.slice(0, k)));
 }
 
 function mount({ stage, svg, read }, value) {
   const bag = disposer();
-  let H = value, over = false, air = false, z = 0, v = 0, hops = 0, drawn = "";
+  let H = value, over = false, air = false, z = 0, v = 0, hops = 0, sqDrawn = NaN, zDrawn = NaN;
 
-  const a = rad(-45 + TURN), u = [Math.cos(a), Math.sin(a)], nn = [-Math.sin(a), Math.cos(a)];
-  const W = (p, dd, lift = 0) => [p[0] * u[0] + dd * nn[0], p[0] * u[1] + dd * nn[1], PH + p[1] + lift];
-  const outer = shape(OUTER), holes = HOLES.map(shape);
-  const low = -Math.min(...outer.map((p) => p[1]));
-  [outer, ...holes].forEach((R) => R.forEach((p) => { p[1] += low; }));
-
-  const C = Cam(45, 0.5, S), ext = circ(PR, 16).map((q) => [q.u, q.v, 0]);
-  for (const p of outer) ext.push(W(p, D / 2), W(p, -D / 2, 40));
-  fit(C, ext, 200, 172);
-  const P = proj(C), front = facing(C);
-
-  // Screen rings of the front face; outside positive, counters negative.
-  const scr = (R, dd) => R.map((p) => P(...W(p, dd)));
-  const o0 = P(...W([0, 0], D / 2)), o1 = P(...W([0, 0], -D / 2)), d = [o1[0] - o0[0], o1[1] - o0[1]];
-  const rings = [outer, ...holes].map((R, i) => {
-    const F = scr(R, D / 2), wrong = i === 0 ? area(F) < 0 : area(F) > 0;
-    return wrong ? { F: F.reverse(), I: scr(inset(R, B), D / 2).reverse() } : { F, I: scr(inset(R, B), D / 2) };
-  });
-  const sil = rings.map((r, i) => poly(sweep(r.F, d, i > 0))).join("");
-  // The crease: the front face's edge, inset, wherever the wall runs back from it.
-  const crease = rings.map(({ F, I }) => {
-    const f = faces(F, d), k = f.findIndex((x) => !x), runs = [];
-    let cur = null;
-    for (let s = 1; s <= F.length; s++) {
-      const i = (k + s) % F.length;
-      if (f[i]) { cur = cur || [I[i]]; cur.push(I[(i + 1) % F.length]); } else if (cur) { runs.push(open(cur)); cur = null; }
-    }
-    return runs.join("");
-  }).join("");
+  // Lying face up on the floor's grid: the glyph's right runs along −y, its top along −x, away to the left.
+  const W = (p, h, k = 1) => [-p[1], -p[0] * k, h];
+  const glyphs = [shape(OUTER), ...HOLES.map(shape)];
+  const C = Cam(45, 0.5, S), ext = [];
+  for (const p of glyphs[0]) ext.push(W(p, 0, 1.15), W(p, D + 40));
+  fit(C, ext, 200, 166);
+  const P = proj(C);
 
   const g = mk("g", {}, svg);
-  put(solid(g), prism(P, front, circ(PR, 72), circ(PR - PB, 72), 0, PH));
-  const spot = P(0, 0, PH), guide = mk("path", { class: "nf dash", d: poly(circ(15, 48).map((q) => P(q.u, q.v, PH))) }, g);
+  const c0 = P(0, 0, 0), zy = P(0, 0, 1)[1] - c0[1];
+  const guide = mk("path", { class: "nf dash", d: poly(glyphs[0].map((p) => P(...W(p, 0)))) }, g);
   const glyph = mk("g", {}, g);
-  const body = mk("path", { class: "sil hi", d: sil }, glyph);
-  mk("path", { class: "nf lo", d: crease }, glyph);
+  const body = mk("path", { class: "sil hi" }, glyph), edge = mk("path", { class: "nf lo" }, glyph);
 
-  // Hits test the ₿ where it stands at rest, which never moves (rule 01).
-  const all = rings.flatMap((r) => r.F), box = [0, 1].map((k) => [Math.min(...all.map((p) => p[k])) - 4, Math.max(...all.map((p) => p[k])) + 4]);
-  const foot = all.reduce((m, p) => (p[1] > m[1] ? p : m));
-  const zy = P(0, 0, 1)[1] - P(0, 0, 0)[1];
+  /** The solid at squash q, on the ground: thinner by q, wider by a little more than half of it. */
+  function build(q) {
+    const k = 1 + q * 0.6, h = D * (1 - q), d = [0, -zy * h];
+    const rings = glyphs.map((R, i) => {
+      const F = R.map((p) => P(...W(p, h, k))), I = inset(R, B).map((p) => P(...W(p, h, k)));
+      return (i === 0 ? area(F) < 0 : area(F) > 0) ? { F: F.reverse(), I: I.reverse() } : { F, I };
+    });
+    body.setAttribute("d", rings.map((r, i) => { const o = i ? through(r.F, d) : sweep(r.F, d); return o.length > 2 ? poly(o) : ""; }).join(""));
+    // The crease: the top face's edge, inset, wherever the side runs down from it.
+    edge.setAttribute("d", rings.map(({ F, I }) => {
+      const f = faces(F, d), s0 = f.findIndex((x) => !x), runs = [];
+      let cur = null;
+      for (let s = 1; s <= F.length; s++) {
+        const i = (s0 + s) % F.length;
+        if (f[i]) { cur = cur || [I[i]]; cur.push(I[(i + 1) % F.length]); } else if (cur) { runs.push(open(cur)); cur = null; }
+      }
+      return runs.join("");
+    }).join(""));
+    return rings;
+  }
+
+  // Hits test the ₿ where it lies at rest, which never moves (rule 01).
+  const all = build(0).flatMap((r) => r.F).concat(glyphs[0].map((p) => P(...W(p, 0))));
+  const box = [0, 1].map((k) => [Math.min(...all.map((p) => p[k])) - 4, Math.max(...all.map((p) => p[k])) + 4]);
   // Rubber rings after it lands: a stiff spring with little damping, so the squash wobbles out.
-  const sq = spring(0, { k: 380, c: 9 });
+  const sq = spring(0, { k: 380, c: 9, eps: 0.001 });
 
   function kick() { v = Math.sqrt(2 * G * H); air = true; hops++; read.textContent = `hop ${hops}`; }
   function draw() {
-    const q = clamp(sq.x - Math.min(Math.abs(v) / 260, 1) * 0.08, -0.12, 0.3);
-    const t = `translate(${foot[0]} ${foot[1] + z * zy}) scale(${1 + q * 0.7} ${1 - q}) translate(${-foot[0]} ${-foot[1]})`;
-    if (t === drawn) return;
-    drawn = t;
-    glyph.setAttribute("transform", t);
+    const q = Math.round(clamp(sq.x - Math.min(Math.abs(v) / 260, 1) * 0.08, -0.12, 0.3) * 200) / 200;
+    if (q !== sqDrawn) { sqDrawn = q; build(q); }
+    if (z === zDrawn) return;
+    zDrawn = z;
+    glyph.setAttribute("transform", `translate(0 ${z * zy})`);
     const k = 1 - z / 160;
-    guide.setAttribute("transform", `translate(${spot[0]} ${spot[1]}) scale(${k}) translate(${-spot[0]} ${-spot[1]})`);
+    guide.setAttribute("transform", `translate(${c0[0]} ${c0[1]}) scale(${k}) translate(${-c0[0]} ${-c0[1]})`);
   }
 
   const loop = register(stage, (dt) => {
@@ -173,7 +185,7 @@ function mount({ stage, svg, read }, value) {
 
 hairline({
   name: "bitcoin",
-  means: "A thick ₿ that hops like a rubber ball while the pointer is on it, and bounces out when it leaves.",
+  means: "A thick ₿ lying flat that hops like a rubber ball while the pointer is on it, and bounces out when it leaves.",
   rules: [1, 5, 8, 9],
   range: [12, 24, 40],
   mount,

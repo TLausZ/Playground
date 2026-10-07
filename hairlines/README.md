@@ -8,6 +8,10 @@ All twenty-seven figures from [hairline](https://github.com/lucasmarkes/hairline
 
 The figures are not mine. This page loads `@lucasmarkes/hairline@0.3.0` from jsDelivr and only arranges it. The package is MIT licensed.
 
+## Own figure
+
+[`bitcoin.html`](bitcoin.html) is a figure of my own, drawn with the package's `hairline-create` skill on its engine: a thick, rounded ₿ on a plinth that hops like a rubber ball while the pointer is on it, squashes on every landing, and bounces out when the pointer leaves. The slider sets the hop height. The page is self-contained and also opens from disk; `bitcoin.js` is its source.
+
 ## Run
 
 One `index.html`, no build. It needs a network connection for the CDN import. Serve it from the repo root:

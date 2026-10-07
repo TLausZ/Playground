@@ -14,6 +14,16 @@ Ein lokaler Clone des Originals liegt in `~/Documents/Claude/Projects/hairline` 
 
 Alle Figuren teilen sich laut Paket eine `requestAnimationFrame`-Schleife, Figuren ausserhalb des Viewports rechnen nicht. 27 auf einer Seite sind deshalb unproblematisch.
 
+### Eigene Figur: `bitcoin.html`
+
+Gebaut nach dem Skill `hairline-create` aus dem Clone (`skills/hairline-create/`). Quelle ist `bitcoin.js`. `bitcoin.html` wird daraus erzeugt und nie von Hand bearbeitet: `node <clone>/skills/hairline-create/build.mjs bitcoin.js` schreibt `hairline-bitcoin.html`, das wird in `bitcoin.html` umbenannt. Danach `validate.mjs` darüber laufen lassen. Engine (`kernel.js`) und Seite (`bench.html`) bleiben unverändert, so verlangt es der Skill.
+
+Das B ist ein extrudierter Glyph: die Umrisse (`OUTER`, zwei `HOLES`) in Glyph-Koordinaten mit Eckradien, um 14° gekippt wie im Logo, Breite ×1.12. Referenz war ein dickes, rundes 3D-₿ ohne Münze (Vecteezy 47398477, vom User geschickt). Die Silhouette auf dem Bildschirm entsteht durch Verschieben des Umrisses entlang der Tiefe (`sweep`): Kanten, die zur Tiefe zeigen, werden um `d` verschoben, an Wechselstellen kommt ein Verbindungsstück dazu, Schlaufen schneidet `untangle` weg. Bei den Innenräumen muss der Startpunkt ein unverschobener Punkt ganz vorne entlang `d` sein, sonst schneidet `untangle` fast das ganze Loch weg (das gab es, die Innenräume waren nur noch Dreiecke). Berechnet wird das einmal. Ein Sprung verschiebt und staucht nur die Gruppe per `transform`, die Strichstärke bleibt dank `non-scaling-stroke` im Kernel gleich.
+
+Physik: Schwerkraft `G` 520, Rückprall `E` 0.56. Solange der Zeiger auf dem B ist, startet jede Landung einen neuen Sprung mit voller Höhe. Nach dem Verlassen verliert jeder Aufprall Tempo, bis das B ruht. Gestaucht wird über eine schwach gedämpfte Feder (k 380, c 9), damit es wie Gummi nachschwingt. Der Slider ist die Sprunghöhe (12/24/40). Die Trefferfläche ist die Bounding-Box des ruhenden B (Regel 01). Durch den unteren Innenraum sieht man die Sockelkante, das ist korrekt.
+
+Testen: Ein Claude-in-Chrome-Tab im Hintergrund liefert keine Frames (`visibilityState` hidden), Headless Chrome mit `--dump-dom` auch nicht. Für Bewegungstests in einer Kopie `requestAnimationFrame` durch einen 16-ms-Timer ersetzen und Pointer-Events per `dispatchEvent` auslösen.
+
 ## Regeln
 
 - Version im CDN-Pfad gepinnt lassen. Ohne Version zieht jsDelivr das neuste Release, und eine neue Major-Version kann Figuren umbenennen.

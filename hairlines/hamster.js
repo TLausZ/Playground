@@ -5,33 +5,41 @@
  * up the front of the wheel as it speeds up. When the pointer leaves, the
  * wheel coasts down and the hamster sits again.
  *
- * The hamster is convex hulls of ellipsoids: rump, head and snout as one
- * body, then ears and paws, each a filled plate painted back to front, so the
- * far ear and the paws hide behind the body; the paws only peek out below. The rungs are sorted round it
- * every frame: those nearer the viewer than the hamster are painted after it.
+ * The hamster is a silhouette, a flat profile cut out and stood in the wheel.
+ * Running blends two key poses, gathered and stretched, once a stride; at
+ * rest it sits in a third. The rungs are sorted round it every frame: those
+ * nearer the viewer than the hamster are painted after it.
  */
 const {
-  Cam, clamp, fit, hull, open, poly, proj, rad, seg, spring, stepS,
+  Cam, clamp, fillet, fit, open, poly, proj, rad, seg, spring, stepS,
   rings, prism, solid, put, facing, reducedMotion, disposer, mk, pointer, register,
 } = HL;
 
 const R = 34, Wd = 12, Z = 40, N = 16;   // drum radius, half its width, axle height, rungs
-const PACE = 3;                         // stride cycles per turn of the wheel
+const PACE = 3;                         // strides per turn of the wheel
 
-const ell = (cx, cy, cz, a, b, c, n = 8) => {
-  const o = [];
-  for (let i = 0; i <= n; i++) for (let j = 0; j < 2 * n; j++) {
-    const t = (Math.PI * i) / n, f = (Math.PI * j) / n;
-    o.push([cx + a * Math.sin(t) * Math.cos(f), cy + b * Math.sin(t) * Math.sin(f), cz + c * Math.cos(t)]);
-  }
-  return o;
+// The profile, facing +x, feet on z 0, as [s, z, corner radius]: nose, over the
+// head and back, the stub of a tail, the hind foot, belly, the front paw, chin.
+// Then the ear, the eye, and two creases, the cheek and the haunch.
+const POSE = {
+  sit: {
+    o: [[17, 7.5, 1], [13, 14, 5], [7, 17, 6], [-4, 17.5, 10], [-14, 11.5, 7], [-16.5, 9.5, 0.8], [-15, 8, 1], [-15, 4, 3],
+      [-13, 0.5, 1], [-8, 0, 1], [-6, 2, 2], [0, 2.5, 6], [6, 0.5, 1], [10, 0, 1], [10, 2.5, 1], [13, 4.5, 3], [15.5, 6, 1]],
+    ear: [8, 17], eye: [12.6, 11.4], cheek: [[8.5, 13], [8, 8.5], [11.5, 5.5]], haunch: [[-14, 4], [-11, 10], [-6, 11]],
+  },
+  gather: {
+    o: [[17, 8.5, 1], [13, 15, 5], [7, 18.5, 6], [-3, 20, 10], [-11, 14, 7], [-14, 13, 0.8], [-12.5, 11, 1], [-11, 6, 3],
+      [-7, 0.5, 1], [-2, 0, 1], [-1, 3, 2], [3, 4, 5], [4, 0.5, 1], [8, 0, 1], [8, 3, 1], [13, 5.5, 3], [16, 7, 1]],
+    ear: [8, 18.5], eye: [12.6, 12.4], cheek: [[8.5, 14], [8, 9.5], [11.5, 6.5]], haunch: [[-10, 5], [-8, 11], [-3, 12]],
+  },
+  reach: {
+    o: [[18, 9, 1], [14, 15, 5], [8, 18.5, 6], [-4, 18.5, 10], [-13.5, 12.5, 7], [-17, 11, 0.8], [-15, 9, 1], [-14, 5.5, 3],
+      [-18, 2.5, 1.2], [-16, 0.8, 1], [-11, 3.5, 2], [0, 3.5, 6], [10, 3, 1.5], [15, 1.5, 1.2], [15, 4, 1], [15.5, 6.5, 3], [17, 7.5, 1]],
+    ear: [9, 18.5], eye: [13.6, 12.6], cheek: [[9.5, 14], [9, 9.5], [12.5, 6.5]], haunch: [[-13, 4.5], [-10, 10], [-5, 11]],
+  },
 };
-// The hamster, feet on z 0, facing +x: a round body, and a big head with a snout painted over it.
-const BODY = [...ell(-3, 0, 9, 11.5, 9, 9), ...ell(5, 0, 8.5, 6, 7, 7.5)];
-const HEAD = [...ell(9, 0, 12, 7, 6.8, 6.6), ...ell(14.2, 0, 10.2, 4.2, 4.8, 3.8)];   // the snout wide: cheek pouches
-const EAR = (s) => ell(7.5, 4.6 * s, 19, 1.3, 2.6, 2.9, 6);
-// Paws: [x, y, half length, phase]; a trot, the diagonal pairs together.
-const PAWS = [[8.5, 3.6, 2.2, 0], [8.5, -3.6, 2.2, Math.PI], [-7, 5, 3.4, Math.PI], [-7, -5, 3.4, 0]];
+const mix = (a, b, t) => (Array.isArray(a) ? a.map((v, i) => mix(v, b[i], t)) : typeof a === "object" ? Object.fromEntries(Object.keys(a).map((k) => [k, mix(a[k], b[k], t)])) : a + (b - a) * t);
+const curve = ([a, b, c]) => Array.from({ length: 7 }, (_, i) => { const t = i / 6, u = 1 - t; return [u * u * a[0] + 2 * u * t * b[0] + t * t * c[0], u * u * a[1] + 2 * u * t * b[1] + t * t * c[1]]; });
 const near = (p) => 0.612 * (p[0] + p[1]) + 0.5 * p[2];   // toward the 2:1 camera
 
 function mount({ stage, svg, read }, value) {
@@ -58,11 +66,8 @@ function mount({ stage, svg, read }, value) {
   const rungsFront = mk("path", { class: "nf" }, svg);
   mk("path", { class: "nf sil", d: poly(pts(rim(Wd))) }, svg);
 
-  const paws = PAWS.map(() => mk("path", { class: "sil" }, ham));
-  const farEar = mk("path", { class: "sil" }, ham);
+  const ear = mk("path", { class: "sil" }, ham);   // behind the body, so only its top shows
   const body = mk("path", { class: "sil" }, ham);
-  const head = mk("path", { class: "sil" }, ham);
-  const nearEar = mk("path", { class: "sil" }, ham);
   const lines = mk("path", { class: "nf lo" }, ham);
   const eye = mk("ellipse", { class: "dot", rx: 1.5, ry: 1.7 }, ham);
   const nose = mk("ellipse", { class: "dot m", rx: 1.1, ry: 1 }, ham);
@@ -73,25 +78,23 @@ function mount({ stage, svg, read }, value) {
 
   function draw() {
     const run = clamp(sp.x / 0.6, 0, 1), phi = -th * PACE;
-    const a = rad(4) + rad(18) * clamp(sp.x / 1.6, 0, 1), ca = Math.cos(a), sa = Math.sin(a);
-    const bob = 0.9 * run * Math.abs(Math.sin(phi));
-    // Local to world: feet on the rungs, turned about the axle by how far it has ridden up.
-    const T = ([x, y, z], b = bob) => { const zz = z + b - (R - 1.2); return [x * ca - zz * sa, y, Z + x * sa + zz * ca]; };
-    const S = (L, b) => poly(hull(L.map((p) => P(...T(p, b)))));
-    body.setAttribute("d", S(BODY));
-    head.setAttribute("d", S(HEAD));
-    farEar.setAttribute("d", S(EAR(-1)));
-    nearEar.setAttribute("d", S(EAR(1)));
-    PAWS.forEach(([x, y, l, ph], i) => {
-      const s = phi + ph, dx = 2.4 * run * Math.sin(s), dz = 1.8 * run * Math.max(0, Math.cos(s));
-      paws[i].setAttribute("d", S(ell(x + dx, y, 1.6 + dz, l, 1.8, 1.6, 6), 0));
-    });
-    const e = P(...T([12.8, 5.1, 13.8])), n = P(...T([18.3, 0.6, 10.6]));
+    const a = rad(2) + rad(8) * clamp(sp.x / 1.6, 0, 1), ca = Math.cos(a), sa = Math.sin(a);
+    // A gallop: gathered and stretched once a stride, off the ground while stretched.
+    const t = (1 - Math.cos(phi)) / 2, k = mix(POSE.sit, mix(POSE.gather, POSE.reach, t), run), lift = 1.6 * run * t;
+    // The profile is drawn flat to the screen, a cut-out: in the wheel's plane the 2:1 view shears it into a lump.
+    // Its feet stand where the rungs are, turned up by how far it has ridden.
+    const f = P((R - 1.2) * sa, 0, Z - (R - 1.2) * ca), u = C.S * 0.95;
+    const T = ([s, z]) => [f[0] + u * (s * ca - (z + lift) * sa), f[1] - u * (s * sa + (z + lift) * ca)];
+    body.setAttribute("d", poly(fillet(k.o.map((p) => [p[0], p[1]]), k.o.map((p) => p[2]), 3).map(T)));
+    ear.setAttribute("d", poly(Array.from({ length: 12 }, (_, i) => T([k.ear[0] + 3 * Math.cos(i * 0.524), k.ear[1] + 3.2 * Math.sin(i * 0.524)]))));
+    const e = T(k.eye), n = T(k.o[0]);
     eye.setAttribute("cx", e[0]); eye.setAttribute("cy", e[1]);
     nose.setAttribute("cx", n[0]); nose.setAttribute("cy", n[1]);
-    lines.setAttribute("d", [[22, 9, 12.5], [22.5, 8.5, 9]].map((w) => seg(P(...T([16.8, 3.6, 10.5])), P(...T(w)))).join(""));
+    const w = [k.o[0][0] - 1.5, k.o[0][1] - 0.5];
+    lines.setAttribute("d", open(curve(k.cheek).map(T)) + open(curve(k.haunch).map(T)) +
+      [[5, 2], [5.5, -1]].map(([ds, dz]) => seg(T(w), T([w[0] + ds, w[1] + dz]))).join(""));
 
-    const mid = near(T([3, 0, 10])), back = [], fwd = [];
+    const mid = near([R * sa, 0, Z - R * ca + 10]), back = [], fwd = [];
     for (let k = 0; k < N; k++) {
       const g = th + (2 * Math.PI * k) / N, x = R * Math.cos(g), z = Z + R * Math.sin(g);
       (near([x, 0, z]) > mid ? fwd : back).push(seg(P(x, -Wd, z), P(x, Wd, z)));

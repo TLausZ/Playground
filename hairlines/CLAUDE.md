@@ -28,6 +28,16 @@ Physik: Schwerkraft `G` 520, Rückprall `E` 0.56. Solange der Zeiger auf dem B i
 
 Testen: Ein Claude-in-Chrome-Tab im Hintergrund liefert keine Frames (`visibilityState` hidden), Headless Chrome mit `--dump-dom` auch nicht. Für Bewegungstests in einer Kopie `requestAnimationFrame` durch einen 16-ms-Timer ersetzen und Pointer-Events per `dispatchEvent` auslösen.
 
+### Eigene Figur: `lighter.html`
+
+Gleicher Weg wie beim B: Quelle `lighter.js`, mit `build.mjs` bauen, `hairline-lighter.html` in `lighter.html` umbenennen, `validate.mjs` laufen lassen.
+
+Einwegfeuerzeug als Explosionszeichnung, nach einer Stiftskizze des Users (Tank, Feder, Feuerstein, Ventil, Gashebel, Reibrad, Windschutz, Callout-Kreise rechts). Zuerst war ein Zippo angedacht, die Skizze zeigt aber ein Einwegfeuerzeug. Die Teile stehen in `PARTS` von unten nach oben, `stack(g)` gibt ihre Unterkanten beim Abstand `g`, der Hebel (`HOLD`) bleibt auf 0, alles andere fährt nach oben und unten weg. Zwei gestrichelte Achsen: Feuerstein und Rad auf `FX`, Ventil auf `VX`. Gemalt wird von unten nach oben, Achsen und Hinweislinien zuerst, damit Teile sie verdecken (Regel 06). Das Reibrad sind drei Körper, ferne Scheibe, gerändelte Trommel, nahe Scheibe.
+
+Callouts: leere Kreise in einer Spalte rechts, gleichmässig über die Höhe der Zeichnung verteilt, ohne Buchstaben (Regel 10, der Name steht in der Anzeige). Gewählt wird das Teil, dessen Callout im geöffneten Zustand (`target(H)`) dem Zeiger in der Höhe am nächsten liegt; ob der Zeiger drauf ist, prüft die Box der Zielpose (Regel 01). Der helle Strich geht an Teil, Kreis und Hinweislinie zusammen, in Ruhe ans Rad. Kreis und Linie tragen sonst `lo`; das muss beim Hervorheben weg, weil `.lo` im Kernel-CSS nach `.hi` steht und gewinnt.
+
+Rahmen: S 2.1, Abstand 2 in Ruhe, Slider 5/7.5/10. Bei 10 reicht die Zeichnung von y 24 bis 307. Die Figur ist schmal, in Ruhe deckt sie knapp ein Fünftel des Rahmens.
+
 ## Regeln
 
 - Version im CDN-Pfad gepinnt lassen. Ohne Version zieht jsDelivr das neuste Release, und eine neue Major-Version kann Figuren umbenennen.

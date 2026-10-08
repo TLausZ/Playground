@@ -8,9 +8,11 @@ All twenty-seven figures from [hairline](https://github.com/lucasmarkes/hairline
 
 The figures are not mine. This page loads `@lucasmarkes/hairline@0.3.0` from jsDelivr and only arranges it. The package is MIT licensed.
 
-## Own figure
+## Own figures
 
 [`bitcoin.html`](bitcoin.html) is a figure of my own, drawn with the package's `hairline-create` skill on its engine: a thick, rounded ₿ lying flat that hops like a rubber ball while the pointer is on it, squashes on every landing, and bounces out when the pointer leaves. Its dashed outline on the ground marks where it lands. The slider sets the hop height. The page is self-contained and also opens from disk; `bitcoin.js` is its source.
+
+[`lighter.html`](lighter.html) is a disposable lighter as an exploded drawing, after a pen sketch: tank, spring, flint, valve, lever, knurled striker wheel and hood on their assembly axes, each with an empty callout circle. The pointer pulls the parts apart around the lever; the part under it and its callout light up, and the corner names it. The slider sets the gap. `lighter.js` is its source.
 
 ## Run
 

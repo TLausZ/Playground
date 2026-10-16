@@ -4,9 +4,7 @@ Antenne auf dem San Salvatore aus view.jpg -> features.json, Koordinaten in view
 detail.jpg ist ein Zoom von view.jpg, leicht verdreht. Affintransformation aus sieben
 per NCC gematchten Kontrollpunkten (Residuen < 2 px), siehe git-Log fuer das Fit-Skript.
 """
-import json, numpy as np
-from PIL import Image, ImageFilter
-from trace import trace
+import json
 
 A = [[0.6487, 0.0098, 1005.33], [-0.0131, 0.6512, 1021.56]]
 OUT = "features.json"
@@ -16,12 +14,8 @@ def to_view(pts):
     return [[round(A[0][0] * x + A[0][1] * y + A[0][2]), round(A[1][0] * x + A[1][1] * y + A[1][2])] for x, y in pts]
 
 
-im = Image.open("detail.jpg").convert("L").filter(ImageFilter.GaussianBlur(1))
-L = np.asarray(im, float)
-
-# Damm: dunkle Linie auf hellem Wasser, Pfad minimaler Helligkeit im Band
-dam = trace(-L, [(1048, 737), (1200, 745), (1400, 755), (1612, 770)], band=8, lam=1.5)
-dam = dam[::6]
+# Damm von Melide: im Foto eine gerade Linie, nur die Endpunkte gemessen
+dam = [(1048, 737), (1612, 770)]
 
 # Seeflaeche, im Uhrzeigersinn ab Dammanfang (detail.jpg-Koordinaten, von Hand)
 lake = dam + [
@@ -32,11 +26,15 @@ lake = dam + [
     (652, 788), (850, 776), (958, 758),                      # Ufer oben links
 ]
 
+# Wasser jenseits des Damms (Richtung Bissone/Capolago), oben vom Dunst begrenzt
+lake_far = dam + [(1645, 718), (1500, 712), (1300, 714), (1100, 722), (980, 735)]
+
 tower = [(1014, 945), (1014, 905), (1036, 905), (1036, 945)]
 
 features = {
     "dam": to_view(dam),
     "lake": to_view(lake),
+    "lake_far": to_view(lake_far),
     "tower": to_view(tower),
     "antenna": [[2294, 1288], [2294, 1258]],                  # direkt in view.jpg gemessen
 }

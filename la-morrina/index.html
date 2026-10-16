@@ -26,7 +26,7 @@
   #stage svg { display: block; width: 100%; height: auto; mix-blend-mode: multiply; }
   /* the drawing shows photo rows 900..2268 of 2268: shift the full photo up by 900/1368 of the stage height */
   #photo { position: absolute; left: 0; top: -65.79%; width: 100%; height: auto; opacity: 0; pointer-events: none; }
-  #stage.photo #photo { opacity: .55; }
+  #stage.photo #photo { opacity: 1; }
   #ui { position: fixed; right: 12px; top: 10px; font: 12px/1 ui-monospace, monospace; display: flex; gap: 6px; }
   #ui button { background: none; border: 1px solid rgba(60,50,40,.35); color: #4a4036; padding: 5px 9px; cursor: pointer; }
   #ui button:hover { background: rgba(60,50,40,.08); }
@@ -3713,7 +3713,7 @@
   <img id="photo" alt="" src="view.jpg">
 </div>
 <div id="ui">
-  <button onclick="document.getElementById('stage').classList.toggle('photo')" title="toggle photo overlay (p)">photo</button>
+  <button onclick="document.getElementById('stage').classList.toggle('photo')" title="drawing / photo (p)">photo</button>
   <button onclick="download('la-morrina.svg', document.getElementById('BG').innerHTML)">svg</button>
 </div>
 

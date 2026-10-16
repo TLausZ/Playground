@@ -3786,9 +3786,10 @@
     }
     var body = pts.concat([[pts[n - 1][0], BOTTOM], [pts[0][0], BOTTOM]]);
     var canv = poly(body, { fil: "white", str: "none" });
+    var haze = "";
     if (st.haze) {                                       // soft wash just under the ridge, fades at the ends
-      canv += stroke(pts.map(function (q) { return [q[0], q[1] + 14]; }), { col: GREY(st.haze), wid: 28, noi: 0.4, out: 0 });
-      canv += stroke(pts.map(function (q) { return [q[0], q[1] + 6]; }), { col: GREY(st.haze), wid: 12, noi: 0.4, out: 0 });
+      haze += stroke(pts.map(function (q) { return [q[0], q[1] + 14]; }), { col: GREY(st.haze), wid: 28, noi: 0.4, out: 0 });
+      haze += stroke(pts.map(function (q) { return [q[0], q[1] + 6]; }), { col: GREY(st.haze), wid: 12, noi: 0.4, out: 0 });
     }
     canv += texture(ptlist.slice(1), {
       tex: Math.round((pts[n - 1][0] - pts[0][0]) * st.tex),
@@ -3807,7 +3808,7 @@
         }
       }
     }
-    return canv;
+    return { canv: canv, haze: haze };
   }
 
   function water(pl, id) {
@@ -3883,14 +3884,20 @@
     .then(function (data) {
       var R = data[0], F = data[1];
       Math.seed(SEED);
-      var canv = "";
+      var canv = "", hazes = "";
       ORDER.forEach(function (o, i) {
         if (o == "clouds") canv += clouds(i);
         else if (o == "lake") canv += lake(F);
         else if (o == "antenna") canv += antenna(F);
         else if (o == "trees") canv += foreground(R.trees);
-        else canv += mountain(resample(R[o[0]], 6), STYLE[o[1]], i * 7.3);
+        else {
+          var m = mountain(resample(R[o[0]], 6), STYLE[o[1]], i * 7.3);
+          canv += m.canv;
+          hazes += m.haze;
+        }
       });
+      // haze washes last: drawn inside a body they would be cut off by the next ridge's polygon wall
+      canv += hazes;
       document.getElementById("BG").innerHTML =
         "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 " + Y0 + " " + W + " " + (Y1 - Y0) + "'>" +
         "<g id='G'>" + canv + "</g></svg>";

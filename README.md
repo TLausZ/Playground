@@ -33,6 +33,21 @@ or try the live versions: **<https://tlausz.github.io/Playground/>**
 </tr>
 <tr>
 <td colspan="2" valign="top">
+  <a href="Xenolith/">
+    <img src="Xenolith/preview.webp" alt="Xenolith">
+  </a>
+  <h3><a href="Xenolith/">Xenolith</a></h3>
+  <p>
+    A porous gyroid shell engraved with contour lines and cross-hatching,
+    twisting and turning in a fragment shader. After Infolk's turtle on
+    Turtletoy. Click to pause.<br>
+    readme: <a href="Xenolith/README.md">/Xenolith/README.md</a><br>
+    live: <a href="https://tlausz.github.io/Playground/Xenolith/">/Xenolith/</a>
+  </p>
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
   <a href="hairlines/">
     <img src="hairlines/preview.webp" alt="Hairlines">
   </a>

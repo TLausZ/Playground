@@ -10,6 +10,7 @@
     --paper: #ece2cd;
     --paper-bright: #f2ead6;
     --ink: #5c4a34;
+    --ink-soft: #6b5a42;
     --ink-faint: #8a7a5e;
     --border: rgba(110,92,64,0.25);
     --border-strong: rgba(110,92,64,0.4);
@@ -59,6 +60,11 @@
     padding: 5px 10px; cursor: pointer;
   }
   button.active { background: var(--ink); color: var(--paper-bright); }
+  .btnrow { display: flex; gap: 8px; }
+  .btnrow > * { flex: 1; }
+  .ctrl label { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-soft); margin-bottom: 2px; }
+  .ctrl .val { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .ctrl input[type=range] { width: 100%; accent-color: var(--ink); height: 16px; }
   .hint { font-size: 12px; color: var(--ink-faint); }
   .hint a { color: var(--ink); }
   hr { border: none; border-top: 1px solid var(--border); }
@@ -74,8 +80,19 @@
     <canvas id="view"></canvas>
   </div>
   <div id="panel">
-    <button id="btnPause">pause</button>
-    <div class="hint">a porous gyroid shell cut out of an ellipsoid, engraved with contour lines and a little cross-hatching. the shell twists back and forth while the view turns. click the drawing to pause.</div>
+    <div class="btnrow">
+      <button id="btnPause">pause</button>
+      <button id="btnReset">reset</button>
+    </div>
+    <div class="ctrl">
+      <label>rotation speed <span class="val" id="rotOut"></span></label>
+      <input type="range" id="rot" min="0" max="30" step="1" value="6">
+    </div>
+    <div class="ctrl">
+      <label>twist speed <span class="val" id="twOut"></span></label>
+      <input type="range" id="tw" min="0" max="4" step="0.1" value="1">
+    </div>
+    <div class="hint">a porous gyroid shell cut out of an ellipsoid, engraved with contour lines and a little cross-hatching. the shell twists back and forth while the view turns. click the drawing to pause, reset puts speeds and pose back to the start.</div>
     <hr>
     <div class="hint">after <a href="https://turtletoy.net/turtle/47d790cc5f">xenolith</a> by infolk on turtletoy, ported from turtle graphics to a fragment shader. <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">cc by-nc-sa 4.0</a>.</div>
   </div>
@@ -264,12 +281,23 @@ function resize() {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, px, px, 0, gl.RGBA, gl.FLOAT, null);
 }
 
-// The three animated values. Sine waves ease in and out at the turning points by themselves.
+// The three animated values. Yaw and twist integrate their own phase, so a speed change
+// carries on from the current pose instead of jumping. Pitch stays on the plain clock.
+// Sine waves ease in and out at the turning points by themselves.
 const rad = deg => deg * Math.PI / 180;
+const TWIST_PERIOD = 23; // seconds per back-and-forth at 1x
+const motion = { yaw: 30, twistPh: 0, last: 0 };
+function advance(t) {
+  const dt = t - motion.last;
+  motion.last = t;
+  motion.yaw = (motion.yaw + dt * +$('rot').value) % 360;
+  motion.twistPh += dt * +$('tw').value * 2 * Math.PI / TWIST_PERIOD;
+}
 function pose(t) {
+  advance(t);
   return {
-    twist: 0.2 * Math.sin(t * 2 * Math.PI / 23),
-    yaw: (30 + 360 * t / 60) % 360,
+    twist: 0.2 * Math.sin(motion.twistPh),
+    yaw: motion.yaw,
     pitch: 38 + 12 * Math.sin(t * 2 * Math.PI / 37),
   };
 }
@@ -308,6 +336,21 @@ function togglePause() {
   if (paused) render(now());
 }
 canvas.addEventListener('click', togglePause);
+function showSpeeds() {
+  $('rotOut').textContent = $('rot').value + '°/s';
+  $('twOut').textContent = (+$('tw').value).toFixed(1) + '×';
+}
+$('rot').addEventListener('input', showSpeeds);
+$('tw').addEventListener('input', showSpeeds);
+showSpeeds();
+$('btnReset').addEventListener('click', () => {
+  $('rot').value = $('rot').defaultValue;
+  $('tw').value = $('tw').defaultValue;
+  showSpeeds();
+  Object.assign(motion, { yaw: 30, twistPh: 0, last: 0 });
+  acc = 0; started = performance.now();
+  render(now());
+});
 $('btnPause').addEventListener('click', togglePause);
 $('ptoggle').addEventListener('click', () => {
   const hidden = $('panel').classList.toggle('hidden');

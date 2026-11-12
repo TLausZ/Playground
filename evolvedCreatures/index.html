@@ -127,7 +127,12 @@ import loadMujoco from 'mujoco';
 const $ = id => document.getElementById(id);
 let mujoco;
 try {
-  mujoco = await loadMujoco();
+  // Die Offline-Fassung (scripts/build_offline.py) bettet das WASM ein und reicht es hier durch.
+  // locateFile muss dabei sein: ohne es bildet mujoco.js die WASM-Adresse relativ zur Modul-URL,
+  // und das wirft bei einer Blob-URL, auch wenn das WASM schon da ist.
+  mujoco = await loadMujoco(window.MUJOCO_WASM
+    ? { wasmBinary: window.MUJOCO_WASM, locateFile: file => file }
+    : undefined);
 } catch (e) {
   $('status').textContent = 'MuJoCo failed to load: ' + e.message;
   throw e;

@@ -4,11 +4,17 @@ Evolvierte virtuelle Kreaturen nach Karl Sims (1994), simuliert mit MuJoCo im Br
 
 ## Struktur
 
-Ein einziges `index.html`, dazu `DESIGN.md` mit den Farb-Tokens. Zwei Dependencies per Importmap ab jsDelivr: Three.js 0.166.0 für die Anzeige (samt `OrbitControls` aus den Addons) und `@mujoco/mujoco` 4.0.1 für die Physik (offizielle WASM-Bindings von Google DeepMind, 11 MB). Das ist neben `block-cloud` die zweite Ausnahme von der Regel «keine Dependencies».
+Ein einziges `index.html`, dazu `DESIGN.md` mit den Farb-Tokens und `scripts/build_offline.py`. Zwei Dependencies per Importmap ab jsDelivr: Three.js 0.166.0 für die Anzeige (samt `OrbitControls` aus den Addons) und `@mujoco/mujoco` 4.0.1 für die Physik (offizielle WASM-Bindings von Google DeepMind, 11 MB). Das ist neben `block-cloud` die zweite Ausnahme von der Regel «keine Dependencies».
 
 Das Modulskript hat zwei Teile. Zwischen den Markern `//<core>` und `//</core>` stehen Genom, Mutation, MJCF-Erzeugung, Controller und Evolution. Dieser Block fasst kein DOM an. Danach kommen Speicherstand, Szene, die Kreaturen auf dem Boden, das Dashboard und die Hauptschleife.
 
 Läuft auch per `file://` (Doppelklick auf `index.html`): Das Modulskript steht inline, und alle Imports samt WASM kommen per HTTPS ab jsDelivr. Der Speicherstand unter `file://` ist ein anderer als unter `localhost`. Claudes Chrome-Erweiterung kann `file://`-Seiten nicht ansteuern; für Tests durch Claude braucht es darum den Python-HTTP-Server. `preview.webp` und die Kacheln auf der Landingpage fehlen noch; damit warten, bis das Projekt fertig ist.
+
+### Offline-Fassung
+
+Ziel ist ein Screensaver, der ohne Server und ohne Internet läuft. `python3 scripts/build_offline.py` erzeugt dafür `Evolved Creatures offline.html` (17 MB): `index.html` mit Three.js, `OrbitControls`, `mujoco.js` und dem WASM als Base64 eingebettet. Ein Startskript macht aus den Modulen Blob-URLs, trägt sie als Importmap ein und legt das WASM in `window.MUJOCO_WASM`. Die Versionen liest das Skript aus der Importmap von `index.html`, die Downloads liegen in `scripts/.cache`. Offline-Datei und Cache stehen in `.gitignore`.
+
+Das ist die einzige Ausnahme von «kein Build» und gleich gemeint wie die Datenskripte in `collatz-visualizer`: `index.html` bleibt die Quelle und läuft für sich. Nach jeder Änderung an `index.html` das Skript neu laufen lassen.
 
 ## Wie es funktioniert
 
@@ -38,6 +44,10 @@ Nach jeder Generation gehen Population, Generationszähler und Champion in `loca
 - Die Elite wird nicht neu bewertet. Das stimmt nur, solange die Physik deterministisch ist, also kein Zufall in `advance` oder im MJCF.
 - Jedes `MjModel` und `MjData` liegt auf dem WASM-Heap und braucht `free()`. Pro Bewertung wird ein Modell kompiliert, ein vergessenes `free` füllt den Speicher in Minuten.
 - Der `<core>`-Block bleibt frei von DOM und Three.js. So lässt er sich in Node ausschneiden und headless testen (Determinismus, Spiegelsymmetrie, Rekursion, Fortschritt über 40 Generationen).
+- Dateien neben `index.html` zu legen ersetzt das Einbetten nicht. Unter `file://` blockiert Chrome den Import lokaler ES-Module und `fetch` auf lokale Dateien.
+- `loadMujoco` bekommt in der Offline-Fassung `wasmBinary` und `locateFile`. Ohne `locateFile` bildet `mujoco.js` die WASM-Adresse relativ zur Modul-URL, und das wirft bei einer Blob-URL.
+- Keine weiteren externen URLs in `index.html` einführen (Fonts, Bilder, Analytics). Das Build-Skript bricht sonst ab, weil die Offline-Datei nicht mehr ohne Netz liefe.
+- `file://` prüfen: Chrome headless mit `--remote-debugging-port` und `--proxy-server=127.0.0.1:9` (toter Proxy als Ersatz für «kein Internet») starten, in Echtzeit warten, Zustand über das DevTools-Protokoll lesen. `--virtual-time-budget` hängt, sobald die Hauptschleife läuft.
 - Die Single-Thread-Variante von MuJoCo behalten. Die Multi-Thread-Variante (`/mt`) braucht COOP/COEP-Header, die GitHub Pages nicht setzt.
 - Farben stehen als CSS-Variablen in `:root` und in `DESIGN.md`. Three.js und die Canvas-Diagramme lesen sie per `getComputedStyle`; keine Hex-Werte im Skript verteilen.
 - Ein Glied trägt die Farbe seines Genom-Knotens, im 3D-Bild, im Genotyp-Graphen und in den Gelenkkurven. Die Farbe folgt dem Knoten, nie der Reihenfolge der Glieder.

@@ -8,7 +8,7 @@ Ein einziges `index.html`, dazu `DESIGN.md` mit den Farb-Tokens. Zwei Dependenci
 
 Das Modulskript hat zwei Teile. Zwischen den Markern `//<core>` und `//</core>` stehen Genom, Mutation, MJCF-Erzeugung, Controller und Evolution. Dieser Block fasst kein DOM an. Danach kommen Speicherstand, Szene, die Kreaturen auf dem Boden, das Dashboard und die Hauptschleife.
 
-Läuft nur über HTTP, nicht per `file://` (ES-Module und WASM-Fetch). `preview.webp` und die Kacheln auf der Landingpage fehlen noch; damit warten, bis das Projekt fertig ist.
+Läuft auch per `file://` (Doppelklick auf `index.html`): Das Modulskript steht inline, und alle Imports samt WASM kommen per HTTPS ab jsDelivr. Der Speicherstand unter `file://` ist ein anderer als unter `localhost`. Claudes Chrome-Erweiterung kann `file://`-Seiten nicht ansteuern; für Tests durch Claude braucht es darum den Python-HTTP-Server. `preview.webp` und die Kacheln auf der Landingpage fehlen noch; damit warten, bis das Projekt fertig ist.
 
 ## Wie es funktioniert
 

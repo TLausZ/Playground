@@ -9,7 +9,8 @@ connections make pairs of legs. The physics is MuJoCo, compiled to WebAssembly.
 Live: https://tlausz.github.io/Playground/evolvedCreatures/
 
 Every generation, 30 creatures get two seconds to settle and six seconds to
-cover ground. The six best survive, the rest are mutated copies of them. The
+cover ground. The six best survive, the rest are mutated copies of them,
+some of them crossed or grafted with a second parent as in Sims' paper. The
 page replays the current champion while the next generation is evaluated in the
 background. Every 100 generations the champion is kept as a ghost, and the last
 three ghosts run alongside the current one, so you can see how far evolution

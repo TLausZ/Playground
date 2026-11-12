@@ -149,3 +149,9 @@ or try the live versions: **<https://tlausz.github.io/Playground/>**
 </td>
 </tr>
 </table>
+
+## License
+
+[MIT](LICENSE), unless a project's README says otherwise. Xenolith is a port of
+a Turtletoy work and keeps its CC BY-NC-SA 4.0 licence, and the Hairlines
+figures belong to Lucas Marques (MIT).

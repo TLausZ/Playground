@@ -4,9 +4,9 @@ Evolvierte virtuelle Kreaturen nach Karl Sims (1994), simuliert mit MuJoCo im Br
 
 ## Struktur
 
-Ein einziges `index.html`. Zwei Dependencies per Importmap ab jsDelivr: Three.js 0.166.0 für die Anzeige und `@mujoco/mujoco` 4.0.1 für die Physik (offizielle WASM-Bindings von Google DeepMind, 11 MB). Das ist neben `block-cloud` die zweite Ausnahme von der Regel «keine Dependencies».
+Ein einziges `index.html`, dazu `DESIGN.md` mit den Farb-Tokens. Zwei Dependencies per Importmap ab jsDelivr: Three.js 0.166.0 für die Anzeige (samt `OrbitControls` aus den Addons) und `@mujoco/mujoco` 4.0.1 für die Physik (offizielle WASM-Bindings von Google DeepMind, 11 MB). Das ist neben `block-cloud` die zweite Ausnahme von der Regel «keine Dependencies».
 
-Das Modulskript hat zwei Teile. Zwischen den Markern `//<core>` und `//</core>` stehen Genom, Mutation, MJCF-Erzeugung, Controller und Evolution. Dieser Block fasst kein DOM an. Danach kommt die Anzeige mit Three.js und dem HUD.
+Das Modulskript hat zwei Teile. Zwischen den Markern `//<core>` und `//</core>` stehen Genom, Mutation, MJCF-Erzeugung, Controller und Evolution. Dieser Block fasst kein DOM an. Danach kommen Speicherstand, Szene, die Kreaturen auf dem Boden, das Dashboard und die Hauptschleife.
 
 Läuft nur über HTTP, nicht per `file://` (ES-Module und WASM-Fetch). `preview.webp` und die Kacheln auf der Landingpage fehlen noch; damit warten, bis das Projekt fertig ist.
 
@@ -18,9 +18,13 @@ Das Genom ist ein gerichteter Graph mit höchstens 4 Knoten und 6 Verbindungen. 
 
 Der Controller ist ein CPG. Jedes Gelenk bekommt als Sollwinkel einen Sinus, ein Positions-Aktuator fährt ihn an. Die Frequenz gilt für die ganze Kreatur, die Phase summiert sich entlang der Verbindungen. Ein neuronales Netz gibt es nicht.
 
-Fitness ist die horizontale Strecke des Schwerpunkts in 6 Sekunden, gemessen nach 2 Sekunden Settling, multipliziert mit `upright`. Das ist der kleinste Kosinus der Neigung des Wurzelglieds gegenüber seiner Lage beim Messbeginn, abgetastet alle 50 Schritte. Wer sich überschlägt, kommt auf 0. Die Population ist 30, die besten 6 überleben unverändert, der Rest sind Kopien mit je 2 Mutationen. Crossover gibt es nicht. Die Bewertung läuft im Hauptthread mit 8 ms Budget pro Frame, in Scheiben von 100 Simulationsschritten. Die Anzeige spielt den Champion in Echtzeit ab und wechselt nach jedem Durchlauf auf den neuesten.
+Fitness ist die horizontale Strecke des Schwerpunkts in 6 Sekunden, gemessen nach 2 Sekunden Settling, multipliziert mit `upright`. Das ist der kleinste Kosinus der Neigung des Wurzelglieds gegenüber seiner Lage beim Messbeginn, abgetastet alle 50 Schritte. Wer sich überschlägt, kommt auf 0. Die Population ist 30, die besten 6 überleben unverändert, der Rest sind Kopien mit je 2 Mutationen. Crossover gibt es nicht. Die Bewertung läuft im Hauptthread mit 8 ms Budget pro Frame, in Scheiben von 100 Simulationsschritten. Die Bewertung liefert neben der Fitness auch die zurückgelegten Meter ohne Abzug (`dist`) und die Laufrichtung (`heading`). Das Dashboard zeigt beide Werte und ihren Quotienten als «upright factor».
 
-Nach jeder Generation gehen Population, Generationszähler und Champion in `localStorage` (Schlüssel `evolvedCreatures.v1`). `?reset` in der URL löscht den Stand.
+Die Anzeige spielt den Champion in Echtzeit ab und stellt nach jedem Durchlauf neu auf. Alle 100 Generationen geht der Champion ins Archiv `ghosts`, die letzten 3 bleiben. Sie laufen halbtransparent mit, je älter desto blasser, alle vom selben Startpunkt. Jede Kreatur auf dem Boden hat ihr eigenes `MjModel`, darum berühren sie sich nie. Die Anzeige dreht jede Kreatur um ihr `heading`, sodass alle nach +x laufen und man ein Rennen sieht.
+
+Das Dashboard rechts zeigt die Fitnesskurve (beste und mittlere Fitness pro Generation aus `history`), die Liste der Kreaturen auf dem Boden, den Genotyp-Graphen des Champions als SVG, Soll- und Istwinkel jedes Gelenks über die letzten 3 Sekunden und Kennzahlen des Champions. Die Kamera folgt dem Champion; mit der Maus dreht und zoomt man um ihn.
+
+Nach jeder Generation gehen Population, Generationszähler und Champion in `localStorage` (Schlüssel `evolvedCreatures.v2`), dazu `ghosts` und `history`. `?reset` in der URL löscht den Stand.
 
 ## Regeln
 
@@ -35,4 +39,10 @@ Nach jeder Generation gehen Population, Generationszähler und Champion in `loca
 - Jedes `MjModel` und `MjData` liegt auf dem WASM-Heap und braucht `free()`. Pro Bewertung wird ein Modell kompiliert, ein vergessenes `free` füllt den Speicher in Minuten.
 - Der `<core>`-Block bleibt frei von DOM und Three.js. So lässt er sich in Node ausschneiden und headless testen (Determinismus, Spiegelsymmetrie, Rekursion, Fortschritt über 40 Generationen).
 - Die Single-Thread-Variante von MuJoCo behalten. Die Multi-Thread-Variante (`/mt`) braucht COOP/COEP-Header, die GitHub Pages nicht setzt.
-- Das Aussehen ist provisorisch, es gibt noch keine `DESIGN.md`. Vor visueller Arbeit nachfragen.
+- Farben stehen als CSS-Variablen in `:root` und in `DESIGN.md`. Three.js und die Canvas-Diagramme lesen sie per `getComputedStyle`; keine Hex-Werte im Skript verteilen.
+- Ein Glied trägt die Farbe seines Genom-Knotens, im 3D-Bild, im Genotyp-Graphen und in den Gelenkkurven. Die Farbe folgt dem Knoten, nie der Reihenfolge der Glieder.
+- `limbXML` füllt `out.nodes` und `out.joints` in Dokumentreihenfolge, vor dem Abstieg in die Kinder. Davon hängt ab, dass Geom i+1 zu `nodes[i]` gehört und Gelenk i in `qpos[7 + i]` liegt.
+- Der Himmel ist eine Kugel um die Kamera, kein CSS-Verlauf. Mit einem CSS-Verlauf stimmt der Horizont nicht mehr, sobald man die Kamera schwenkt.
+- Das Hemisphärenlicht bleibt weiss. Mit Himmelblau färbt es den Schachboden blaugrau.
+- Ghosts werfen keinen Schatten und schreiben nicht in den Tiefenpuffer.
+- Es gibt kein neuronales Netz. Im UI nichts «neural» nennen, solange der Controller ein CPG ist. Ein echtes Netz mit Sensoren ist als nächste Etappe vorgesehen.

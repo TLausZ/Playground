@@ -11,11 +11,21 @@ Live: https://tlausz.github.io/Playground/evolvedCreatures/
 Every generation, 30 creatures get two seconds to settle and six seconds to
 cover ground. The six best survive, the rest are mutated copies of them. The
 page replays the current champion while the next generation is evaluated in the
-background. Tumbling does not count: a creature that flips its root limb over
-scores zero, so walking and crawling win over rolling.
+background. Every 100 generations the champion is kept as a ghost, and the last
+three ghosts run alongside the current one, so you can see how far evolution
+has come. Drag to orbit the camera, scroll to zoom.
+
+Tumbling does not count: fitness is the metres covered times an upright
+factor, and a creature that flips its root limb over scores zero. Walking and
+crawling win over rolling.
 
 The joints are driven by sine oscillators, one frequency per creature, with a
 phase that adds up along the limbs. There is no neural network yet.
+
+Limbs are coloured by the genome node they were built from. The panel on the
+right shows the fitness curve, the metres each creature on the floor covered,
+the genotype graph of the champion, and the target and actual angle of every
+joint.
 
 Progress is kept in `localStorage`, so evolution continues where it stopped.
 Add `?reset` to the URL to start over.
@@ -31,4 +41,5 @@ bindings (`@mujoco/mujoco`, 11 MB of WebAssembly) come from jsDelivr.
 
 ## Files
 
-`index.html` holds the whole thing, no build step.
+`index.html` holds the whole thing, no build step. `DESIGN.md` describes the
+palette.

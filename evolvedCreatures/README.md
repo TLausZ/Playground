@@ -33,6 +33,12 @@ joint.
 Progress is kept in `localStorage`, so evolution continues where it stopped.
 Press Restart twice, or add `?reset` to the URL, to start over.
 
+The Settings section of the panel has sliders for inheritance (mutations,
+crossover, grafting), selection (population, survivors, islands), body
+(limbs, limb types, mirroring, chain length) and the trial. Apply and restart
+starts a new run with them. Every changed setting shows up in the address
+bar, so a link such as `?islands=1&pop=60` reproduces a setup.
+
 Inspired by the breveCreatures screensaver and by "The Simsulator" (Finn and
 Bräunl, ISAL 2024), which rebuilt Sims' model in Unity.
 

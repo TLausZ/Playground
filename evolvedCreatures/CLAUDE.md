@@ -34,9 +34,11 @@ Die Anzeige spielt den Champion in Echtzeit ab und stellt nach jedem Durchlauf n
 
 Das Dashboard rechts zeigt die Fitnesskurve (beste und mittlere Fitness pro Generation aus `history`), die Liste der Kreaturen auf dem Boden, den Genotyp-Graphen des Champions als SVG, Soll- und Istwinkel jedes Gelenks über die letzten 3 Sekunden und Kennzahlen des Champions. Die Kamera folgt dem Champion; mit der Maus dreht und zoomt man um ihn. Der Knopf oben rechts in der Szene klappt das Dashboard ein und aus; der Zustand liegt unter `evolvedCreatures.panel`, getrennt vom Lauf.
 
+Der Abschnitt «Settings» im Dashboard hat einen Regler pro Eintrag in `SPEC` (im Kern): Vererbung, Selektion, Körper, Bewertung. Geänderte Werte gelten erst nach «Apply and restart» (zwei Klicks), das löscht den Lauf. Die Einstellungen kommen aus der URL, wenn sie welche nennt, sonst aus `evolvedCreatures.settings`. Nach dem Laden steht jede vom Standard abweichende Einstellung in der Adresszeile, ein Link reproduziert also die Konfiguration. Ein gespeicherter Lauf trägt seine Einstellungen mit und wird verworfen, wenn sie nicht zu den aktuellen passen.
+
 Jede Kreatur hat einen Namen im Muster «Adjektiv Tier» (`nameOf`), berechnet als Hash über ihr Genom. Er steht über dem Generations-Schildchen, in der Liste der Kreaturen und bei den Kennzahlen. Gespeichert wird er nicht.
 
-Nach jeder Generation gehen Generationszähler und Champion in `localStorage` (Schlüssel `evolvedCreatures.v4`): die Inseln mit ihren Populationen, dazu `ghosts` und `history`. `?reset` in der URL löscht den Stand, ebenso der Knopf «Restart» im Dashboard. Der Knopf braucht zwei Klicks innert 3 Sekunden, weil er den ganzen Fortschritt löscht; ein Browser-Dialog (`confirm`) kommt dafür nicht in Frage, er würde einen Screensaver blockieren.
+Nach jeder Generation gehen Generationszähler und Champion in `localStorage` (Schlüssel `evolvedCreatures.v4`): die Inseln mit ihren Populationen, dazu `ghosts` und `history`. `?reset` in der URL löscht den Stand und verschwindet danach aus der Adresszeile; ebenso löscht der Knopf «Restart» im Dashboard. Der Knopf braucht zwei Klicks innert 3 Sekunden, weil er den ganzen Fortschritt löscht; ein Browser-Dialog (`confirm`) kommt dafür nicht in Frage, er würde einen Screensaver blockieren.
 
 ## Regeln
 
@@ -67,4 +69,8 @@ Nach jeder Generation gehen Generationszähler und Champion in `localStorage` (S
 - Das Hemisphärenlicht bleibt weiss. Mit Himmelblau färbt es den Schachboden blaugrau.
 - Ghosts werfen keinen Schatten und schreiben nicht in den Tiefenpuffer.
 - Die Wortlisten `ADJECTIVES` und `ANIMALS` nicht mehr ändern, sobald Kreaturen gespeichert und geladen werden können. Der Name hängt an der Länge der Listen; jede Änderung benennt alle Kreaturen um. Bei 4'608 Namen können zwei Kreaturen gleich heissen, der Name taugt also nicht als Schlüssel.
+- Werte aus URL und Speicher gehen immer durch `cleanSettings`: Zahl erzwingen, auf den Bereich in `SPEC` begrenzen, auf die Schrittweite runden, unbekannte Schlüssel verwerfen. Die URL ist fremde Eingabe.
+- Ein neuer Regler braucht nur einen Eintrag in `SPEC` und die Stelle im Kern, die `S.<key>` liest. Die Standardwerte in `SPEC` müssen das bisherige Verhalten genau treffen; die Schwellen in `mutate` sind so gebaut, dass `struct` 0,15 die alten Werte 0,7 / 0,85 / 0,92 / 0,96 ergibt.
+- Im Modul `window.history` schreiben, nicht `history`. Der Kern benutzt `history` für den Fitnessverlauf und überdeckt damit den Browser-Verlauf; ein `history.replaceState` scheitert still.
+- Höchstens 4 Gliedsorten, weil es 4 Gliedfarben gibt (`DESIGN.md`). Mit nur einer Gliedsorte hebt `cleanSettings` die Kettenlänge auf mindestens 2, sonst entsteht ein einzelner Quader ohne Gelenk.
 - Es gibt kein neuronales Netz. Im UI nichts «neural» nennen, solange der Controller ein CPG ist. Ein echtes Netz mit Sensoren ist als nächste Etappe vorgesehen.

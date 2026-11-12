@@ -345,7 +345,7 @@ function select(k) {
   $('cname').textContent = e.name;
   $('cfacts').innerHTML = [
     ['took the lead', `generation ${e.gen}, island ${e.island + 1}`],
-    ['stayed in front', `${(next?.gen ?? run.history.length + 1) - e.gen} generations` + (next ? '' : ', so far')],
+    ['stayed in front', (g => `${g} generation${g === 1 ? '' : 's'}`)((next?.gen ?? run.history.length + 1) - e.gen) + (next ? '' : ', so far')],
     ['fitness', fmt(e.fit)], ['m/10s', fmt(per10(e.dist ?? 0, trial))],
     ['body', `${e.limbs} limbs, ${e.joints} joints, ${e.types} limb types`],
     ['network share', fmt(e.net)],

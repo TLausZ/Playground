@@ -15,7 +15,10 @@ color:
   node-2: "#1baf7a"       # Knoten 2, aqua
   node-3: "#eda100"       # Knoten 3, gelb
   best: "#6250d6"         # Diagramm: beste Fitness
-  mean: "#8f8c84"         # Diagramm: mittlere Fitness, Sollwinkel
+  mean: "#8f8c84"         # Diagramm: mittlere Fitness, Sollwinkel, Rhythmus im Netz
+  w-pos: "#26251F"        # Netz: positive Gewichte und Aktivierungen
+  w-neg: "#d55181"        # Netz: negative Gewichte (gestrichelt) und Aktivierungen
+  highlight: "#e34948"    # roter Umriss der Kreatur beim Hover über ihren Namen
 typography:
   body: system-ui, -apple-system, sans-serif
   mono: ui-monospace, "SF Mono", Menlo, monospace  # alle Zahlen

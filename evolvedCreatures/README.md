@@ -9,12 +9,16 @@
 ```
 
 Block creatures that evolve a body and a way to move, in the browser. The model
-follows Karl Sims' "Evolving Virtual Creatures" (1994): a genome is a small
+follows Karl Sims' ["Evolving Virtual Creatures"](https://www.karlsims.com/evolved-virtual-creatures.html) (1994): a genome is a small
 directed graph, each node a box-shaped limb with a hinge joint, each connection
 a place on the parent's surface to attach a child limb. Self-connections make chains, mirrored
-connections make pairs of legs. The physics is MuJoCo, compiled to WebAssembly.
+connections make pairs of legs. The physics is [MuJoCo](https://mujoco.org/),
+compiled to WebAssembly through its
+[JavaScript bindings](https://github.com/google-deepmind/mujoco/tree/main/wasm).
 
 Live: https://tlausz.github.io/Playground/evolvedCreatures/
+
+![The simulation: the champion and two ghosts on the checkerboard, the networks of its limb types on the left, the dashboard on the right](screenshot.webp)
 
 Three islands of 30 creatures evolve side by side and take turns. Every
 generation, the creatures of one island get two seconds to settle and six
@@ -59,8 +63,10 @@ crossover, grafting), selection (population, survivors, islands), body
 them, Apply starts a new run. A faint knob on each slider marks the default. Every changed setting shows up in the address
 bar, so a link such as `?islands=1&pop=60` reproduces a setup.
 
-Inspired by the breveCreatures screensaver and by "The Simsulator" (Finn and
-Bräunl, ISAL 2024), which rebuilt Sims' model in Unity.
+Inspired by the breveCreatures screensaver and by "The Simsulator"
+([paper](https://direct.mit.edu/isal/proceedings/isal2024/36/84/123510),
+[code](https://github.com/mycoolfin/the-simsulator)) by Finn and Bräunl,
+ISAL 2024, which rebuilt Sims' model in Unity.
 
 ## Statistics
 
@@ -70,9 +76,11 @@ genotype, the islands, the body of the champion, how much its networks change
 the rhythm, and the pace. Runs can be exported and compared. It opens from the
 history tile in the panel.
 
+![The statistics page after 292 generations: fitness with every new champion, the band of champions with the genotype of the latest, the islands and the body of the champion](screenshot-stats.webp)
+
 ## Running it
 
-Double-click `index.html`. It needs a network connection: Three.js and the
+Double-click `index.html`. It needs a network connection: [Three.js](https://threejs.org/) and the
 MuJoCo bindings (`@mujoco/mujoco`, 11 MB of WebAssembly) come from jsDelivr.
 
 For a copy that runs without a server and without a network, for example as

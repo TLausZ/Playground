@@ -28,7 +28,7 @@ the genotype graph of the champion, and the target and actual angle of every
 joint.
 
 Progress is kept in `localStorage`, so evolution continues where it stopped.
-Add `?reset` to the URL to start over.
+Press Restart twice, or add `?reset` to the URL, to start over.
 
 Inspired by the breveCreatures screensaver and by "The Simsulator" (Finn and
 Bräunl, ISAL 2024), which rebuilt Sims' model in Unity.

@@ -24,7 +24,7 @@ Die Anzeige spielt den Champion in Echtzeit ab und stellt nach jedem Durchlauf n
 
 Das Dashboard rechts zeigt die Fitnesskurve (beste und mittlere Fitness pro Generation aus `history`), die Liste der Kreaturen auf dem Boden, den Genotyp-Graphen des Champions als SVG, Soll- und Istwinkel jedes Gelenks über die letzten 3 Sekunden und Kennzahlen des Champions. Die Kamera folgt dem Champion; mit der Maus dreht und zoomt man um ihn.
 
-Nach jeder Generation gehen Population, Generationszähler und Champion in `localStorage` (Schlüssel `evolvedCreatures.v2`), dazu `ghosts` und `history`. `?reset` in der URL löscht den Stand.
+Nach jeder Generation gehen Population, Generationszähler und Champion in `localStorage` (Schlüssel `evolvedCreatures.v2`), dazu `ghosts` und `history`. `?reset` in der URL löscht den Stand, ebenso der Knopf «Restart» im Dashboard. Der Knopf braucht zwei Klicks innert 3 Sekunden, weil er den ganzen Fortschritt löscht; ein Browser-Dialog (`confirm`) kommt dafür nicht in Frage, er würde einen Screensaver blockieren.
 
 ## Regeln
 

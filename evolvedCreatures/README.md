@@ -24,8 +24,9 @@ crawling win over rolling.
 The joints are driven by sine oscillators, one frequency per creature, with a
 phase that adds up along the limbs. There is no neural network yet.
 
+Every creature gets a name derived from its genome, such as Pneumatic Gecko.
 Limbs are coloured by the genome node they were built from. The panel on the
-right shows the fitness curve, the metres each creature on the floor covered,
+right, which can be folded away, shows the fitness curve, the metres each creature on the floor covered,
 the genotype graph of the champion, and the target and actual angle of every
 joint.
 

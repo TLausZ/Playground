@@ -35,9 +35,8 @@ Bräunl, ISAL 2024), which rebuilt Sims' model in Unity.
 
 ## Running it
 
-Serve the folder over HTTP, for example with `python3 -m http.server`. It does
-not run from `file://`. It needs a network connection: Three.js and the MuJoCo
-bindings (`@mujoco/mujoco`, 11 MB of WebAssembly) come from jsDelivr.
+Double-click `index.html`. It needs a network connection: Three.js and the
+MuJoCo bindings (`@mujoco/mujoco`, 11 MB of WebAssembly) come from jsDelivr.
 
 ## Files
 

@@ -30,6 +30,12 @@
   #view canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
   .tag { position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: 3px; background: var(--surface); color: var(--ink); font: 12px var(--mono); white-space: nowrap; pointer-events: none; will-change: transform; }
   .tag.ghost { color: var(--ink-2); opacity: 0.8; }
+  .tag { text-align: center; line-height: 1.3; }
+  .tag small { display: block; font-size: 12px; color: var(--ink-2); }
+  #ptoggle { position: absolute; top: 12px; right: 12px; z-index: 2; width: 29px; height: 29px; padding: 0; border: 1px solid var(--ink-2); border-radius: 4px; background: var(--surface); color: var(--ink); font: 15px/27px system-ui, sans-serif; cursor: pointer; }
+  #ptoggle:hover { background: var(--ink); color: var(--surface); }
+  #ptoggle:focus-visible { outline: 2px solid var(--best); outline-offset: 2px; }
+  #panel[hidden] { display: none; }
 
   #panel { width: 320px; flex: none; overflow-y: auto; padding: 16px; border-left: 1px solid var(--rule); }
   #panel h1 { margin: 0; font-size: 16px; font-weight: 650; }
@@ -50,8 +56,10 @@
   .legend i { display: inline-block; width: 14px; height: 2px; margin-right: 5px; vertical-align: middle; background: var(--c); }
   #f-read { margin-left: auto; font-family: var(--mono); color: var(--ink); }
   #race { list-style: none; margin: 0; padding: 0; font: 12px var(--mono); }
-  #race li { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
-  #race li span:nth-child(2) { margin-right: auto; }
+  #race li { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: center; padding: 3px 0; }
+  #race b { flex: 1 0 calc(100% - 18px); font-weight: 600; color: var(--ink); }
+  #race b + span { margin-left: 18px; }
+  #race li span:nth-child(3) { margin-right: auto; }
   #race i { width: 10px; height: 10px; border-radius: 2px; background: var(--ink); opacity: var(--o); }
   #facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; }
   #facts dt { color: var(--ink-2); }
@@ -75,7 +83,7 @@
 </script>
 </head>
 <body>
-<main id="view"></main>
+<main id="view"><button id="ptoggle" type="button" title="Show or hide the dashboard" aria-controls="panel" aria-expanded="true">&rsaquo;</button></main>
 <aside id="panel" aria-label="Simulation dashboard">
   <header><h1>Evolved Creatures</h1><button id="restart" type="button">Restart</button></header>
   <p id="status">loading MuJoCo (11 MB) ...</p>
@@ -98,7 +106,7 @@
 
   <section>
     <h2>On the floor</h2>
-    <p class="note" style="margin: 0 0 6px !important">Metres per 10 s, extrapolated from the 6 s trial. Fitness is the metres of the trial times the upright factor.</p>
+    <p class="note" style="margin: 0 0 6px !important">Fitness is the metres of the trial times the upright factor.</p>
     <ul id="race"></ul>
   </section>
 
@@ -567,7 +575,7 @@ function spawn(info, level) {
   scene.add(group);
   const tag = document.createElement('div');
   tag.className = level ? 'tag ghost' : 'tag';
-  tag.textContent = info.generation === undefined ? 'random' : 'gen ' + (info.generation + 1);
+  tag.append(nameOf(info.g), Object.assign(document.createElement('small'), { textContent: info.generation === undefined ? 'random' : 'gen ' + (info.generation + 1) }));
   view.append(tag);
   return { info, level, c, group, meshes, tag };
 }
@@ -586,11 +594,12 @@ function startRace() {
   drawGenotype(lead.g, race[0].c);
   $('race').replaceChildren(...race.map(r => {
     const li = document.createElement('li');
-    li.innerHTML = `<i style="--o: ${ALPHA[r.level]}"></i><span></span><span></span><span></span>`;
-    li.children[1].textContent = r.info.generation === undefined ? 'random creature'
+    li.innerHTML = `<i style="--o: ${ALPHA[r.level]}"></i><b></b><span></span><span></span><span></span>`;
+    li.children[1].textContent = nameOf(r.info.g);
+    li.children[2].textContent = r.info.generation === undefined ? 'random creature'
       : `gen ${r.info.generation + 1} ${r.level ? 'ghost' : 'champion'}`;
-    li.children[2].textContent = r.info.dist === undefined ? '' : per10(r.info.dist) + ' m';
-    li.children[3].textContent = r.info.fit === undefined ? '' : 'fitness ' + r.info.fit.toFixed(2);
+    li.children[3].textContent = r.info.dist === undefined ? '' : per10(r.info.dist) + ' m';
+    li.children[4].textContent = r.info.fit === undefined ? '' : 'fitness ' + r.info.fit.toFixed(2);
     return li;
   }));
 }
@@ -602,6 +611,29 @@ function com(r) {
 }
 
 // ---- Dashboard
+// Ein- und ausklappen. Der Zustand ist eine Bequemlichkeit pro Browser und liegt getrennt vom Lauf.
+const PANEL = 'evolvedCreatures.panel';
+function setPanel(open) {
+  $('panel').hidden = !open;
+  $('ptoggle').innerHTML = open ? '&rsaquo;' : '&lsaquo;';
+  $('ptoggle').setAttribute('aria-expanded', open);
+  try { localStorage.setItem(PANEL, open ? 'open' : 'closed'); } catch (e) { /* gesperrt: gilt dann nur bis zum Reload */ }
+  if (open && race.length) { drawTiles(); drawFitness(); }
+}
+$('ptoggle').addEventListener('click', () => setPanel($('panel').hidden));
+try { if (localStorage.getItem(PANEL) === 'closed') setPanel(false); } catch (e) { /* bleibt offen */ }
+
+// Jede Kreatur bekommt einen Namen aus ihrem Genom (Adjektiv plus Tier, wie Ubuntu-Versionen).
+// Gleiches Genom, gleicher Name; ein mutiertes Kind heisst anders. Gespeichert wird nichts.
+const ADJECTIVES = ('Amber Bold Brisk Calm Clever Cosmic Crimson Curious Dapper Daring Dusty Eager Fuzzy Gentle Giddy Golden Grumpy Hasty Humble Jolly Keen Lanky Lucky Mellow Mighty Nimble Noble Plucky Quiet Rapid Rusty Shy Silent Sleepy Sly Snappy Stubborn Sunny Swift Tidy Trusty Velvet Wandering Wiry Witty Wobbly Zesty Zippy '
+  + 'Analog Async Atomic Binary Bionic Cached Carbon Chromed Coaxial Cyber Diesel Digital Elastic Electric Fractal Galvanic Geared Hex Hydraulic Inertial Ionic Kinetic Laminar Lunar Magnetic Modular Neon Nuclear Optical Orbital Parallel Photonic Pneumatic Quantum Radial Recursive Robotic Servo Solar Sonic Static Tensile Thermal Turbo Vector Voltaic Wired Zero').split(' ');
+const ANIMALS = 'Axolotl Badger Beetle Bison Capybara Cicada Crab Dingo Echidna Ferret Gecko Gibbon Heron Ibex Iguana Jackal Kiwi Koala Lemur Lobster Lynx Mantis Marmot Mole Narwhal Newt Ocelot Okapi Otter Pangolin Pelican Puffin Quokka Raccoon Salamander Shrew Sloth Stoat Tapir Termite Toad Urchin Vole Walrus Weasel Wombat Yak Zebu'.split(' ');
+function nameOf(g) {
+  let h = 2166136261;                               // FNV-1a über das Genom
+  for (const ch of JSON.stringify(g)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  h >>>= 0;
+  return ADJECTIVES[h % ADJECTIVES.length] + ' ' + ANIMALS[Math.floor(h / ADJECTIVES.length) % ANIMALS.length];
+}
 // Angezeigt werden Meter pro 10 s, hochgerechnet aus der gewerteten Strecke von TRIAL Sekunden.
 const per10 = d => (d * 10 / TRIAL).toFixed(2);
 function canvasFor(id, cssHeight) {
@@ -702,6 +734,7 @@ function drawTraces() {
 
 function drawFacts(distance, speed) {
   const c = race[0].c, rows = [
+    ['name', nameOf(race[0].info.g)],
     ['limbs', c.limbs], ['joints', c.joints.length],
     ['mass', c.model.body_subtreemass[1].toFixed(1) + ' kg'],
     ['oscillator', c.freq.toFixed(2) + ' Hz'],
@@ -737,7 +770,7 @@ function frame(now) {
     savedGeneration = generation;
     // ponytail: schreibt jede Generation den ganzen Stand. Bei sehr langen Läufen history ausdünnen.
     try { localStorage.setItem(STORE, JSON.stringify({ islands, turn, reseeds, generation, champion, ghosts, history })); } catch (e) { /* Speicher voll oder gesperrt */ }
-    drawTiles(); drawFitness();
+    if (!$('panel').hidden) { drawTiles(); drawFitness(); }
   }
   if (now - rateAt > 5000) {
     $('s-rate').textContent = Math.round((generation - rateGen) / (now - rateAt) * 60000);
@@ -779,7 +812,7 @@ function frame(now) {
   for (const r of race) {
     const [cx, cy, cz] = com(r);
     v3.set(cx, cy, cz + 0.6).project(camera);
-    r.tag.style.transform = `translate(${(v3.x + 1) / 2 * w}px, ${(1 - v3.y) / 2 * h}px) translate(-50%, calc(-100% - ${r.level * 18}px))`;   // gestapelt, falls sie übereinander stehen
+    r.tag.style.transform = `translate(${(v3.x + 1) / 2 * w}px, ${(1 - v3.y) / 2 * h}px) translate(-50%, calc(-100% - ${r.level * 36}px))`;   // gestapelt, falls sie übereinander stehen
   }
 
   // Dashboard: Gelenkkurven jedes Frame, Kennzahlen alle 10 Frames.
@@ -788,7 +821,7 @@ function frame(now) {
     traces[i].push([ctrl[i] / j.range, q[7 + i] / j.range]);
     if (traces[i].length > HISTORY) traces[i].shift();
   });
-  drawTraces();
+  if (!$('panel').hidden) drawTraces();
   if (c.step >= N0 && !start) start = [x, y];
   if (frames++ % 10 === 0) {
     const d = start ? Math.hypot(x - start[0], y - start[1]) : 0;

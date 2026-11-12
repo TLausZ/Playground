@@ -32,7 +32,9 @@ Bleibt die beste Fitness einer Insel 50 eigene Generationen gleich, läuft für 
 
 Die Anzeige spielt den Champion in Echtzeit ab und stellt nach jedem Durchlauf neu auf. Alle 100 Generationen geht der Champion ins Archiv `ghosts`, aber nur, wenn er besser ist als der letzte Ghost; die letzten 3 bleiben. Sie laufen halbtransparent mit, je älter desto blasser, alle vom selben Startpunkt. Jede Kreatur auf dem Boden hat ihr eigenes `MjModel`, darum berühren sie sich nie. Die Anzeige dreht jede Kreatur um ihr `heading`, sodass alle nach +x laufen und man ein Rennen sieht.
 
-Das Dashboard rechts zeigt die Fitnesskurve (beste und mittlere Fitness pro Generation aus `history`), die Liste der Kreaturen auf dem Boden, den Genotyp-Graphen des Champions als SVG, Soll- und Istwinkel jedes Gelenks über die letzten 3 Sekunden und Kennzahlen des Champions. Die Kamera folgt dem Champion; mit der Maus dreht und zoomt man um ihn.
+Das Dashboard rechts zeigt die Fitnesskurve (beste und mittlere Fitness pro Generation aus `history`), die Liste der Kreaturen auf dem Boden, den Genotyp-Graphen des Champions als SVG, Soll- und Istwinkel jedes Gelenks über die letzten 3 Sekunden und Kennzahlen des Champions. Die Kamera folgt dem Champion; mit der Maus dreht und zoomt man um ihn. Der Knopf oben rechts in der Szene klappt das Dashboard ein und aus; der Zustand liegt unter `evolvedCreatures.panel`, getrennt vom Lauf.
+
+Jede Kreatur hat einen Namen im Muster «Adjektiv Tier» (`nameOf`), berechnet als Hash über ihr Genom. Er steht über dem Generations-Schildchen, in der Liste der Kreaturen und bei den Kennzahlen. Gespeichert wird er nicht.
 
 Nach jeder Generation gehen Generationszähler und Champion in `localStorage` (Schlüssel `evolvedCreatures.v4`): die Inseln mit ihren Populationen, dazu `ghosts` und `history`. `?reset` in der URL löscht den Stand, ebenso der Knopf «Restart» im Dashboard. Der Knopf braucht zwei Klicks innert 3 Sekunden, weil er den ganzen Fortschritt löscht; ein Browser-Dialog (`confirm`) kommt dafür nicht in Frage, er würde einen Screensaver blockieren.
 
@@ -64,4 +66,5 @@ Nach jeder Generation gehen Generationszähler und Champion in `localStorage` (S
 - Der Himmel ist eine Kugel um die Kamera, kein CSS-Verlauf. Mit einem CSS-Verlauf stimmt der Horizont nicht mehr, sobald man die Kamera schwenkt.
 - Das Hemisphärenlicht bleibt weiss. Mit Himmelblau färbt es den Schachboden blaugrau.
 - Ghosts werfen keinen Schatten und schreiben nicht in den Tiefenpuffer.
+- Die Wortlisten `ADJECTIVES` und `ANIMALS` nicht mehr ändern, sobald Kreaturen gespeichert und geladen werden können. Der Name hängt an der Länge der Listen; jede Änderung benennt alle Kreaturen um. Bei 4'608 Namen können zwei Kreaturen gleich heissen, der Name taugt also nicht als Schlüssel.
 - Es gibt kein neuronales Netz. Im UI nichts «neural» nennen, solange der Controller ein CPG ist. Ein echtes Netz mit Sensoren ist als nächste Etappe vorgesehen.

@@ -8,7 +8,7 @@ Ein einziges `index.html`, dazu `DESIGN.md` mit den Farb-Tokens und `scripts/bui
 
 Das Modulskript hat zwei Teile. Zwischen den Markern `//<core>` und `//</core>` stehen Genom, Mutation, MJCF-Erzeugung, Controller und Evolution. Dieser Block fasst kein DOM an. Danach kommen Speicherstand, Szene, die Kreaturen auf dem Boden, das Dashboard und die Hauptschleife.
 
-Läuft auch per `file://` (Doppelklick auf `index.html`): Das Modulskript steht inline, und alle Imports samt WASM kommen per HTTPS ab jsDelivr. Der Speicherstand unter `file://` ist ein anderer als unter `localhost`. Claudes Chrome-Erweiterung kann `file://`-Seiten nicht ansteuern; für Tests durch Claude braucht es darum den Python-HTTP-Server. `preview.webp` und die Kacheln auf der Landingpage fehlen noch; damit warten, bis das Projekt fertig ist.
+Läuft auch per `file://` (Doppelklick auf `index.html`): Das Modulskript steht inline, und alle Imports samt WASM kommen per HTTPS ab jsDelivr. Der Speicherstand unter `file://` ist ein anderer als unter `localhost`. Claudes Chrome-Erweiterung kann `file://`-Seiten nicht ansteuern; für Tests durch Claude braucht es darum den Python-HTTP-Server. `screenshot.webp` und `screenshot-stats.webp` sind die Bilder im README, aufgenommen in Chrome headless nach sechs Minuten eines frischen Laufs (1600 × 900, doppelte Auflösung, ohne Mauszeiger). `preview.webp` und die Kacheln auf der Landingpage fehlen noch; damit warten, bis das Projekt fertig ist.
 
 ### Statistik
 

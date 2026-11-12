@@ -21,8 +21,9 @@ Live: https://tlausz.github.io/Playground/evolvedCreatures/
 ![The simulation: the champion and two ghosts on the checkerboard, the networks of its limb types on the left, the dashboard on the right](screenshot.webp)
 
 Three islands of 30 creatures evolve side by side and take turns. Every
-generation, the creatures of one island get two seconds to settle and six
-seconds to cover ground. The six best survive, the rest are mutated copies of them,
+generation, the creatures of one island get two seconds to get going and six
+seconds to cover ground. They may move from the start, but only the six
+seconds count, so falling over gains nothing while a run-up does. The six best survive, the rest are mutated copies of them,
 some of them crossed or grafted with a second parent as in Sims' paper. The
 page replays the current champion while the next generation is evaluated in the
 background. Every 100 generations the champion is kept as a ghost, and the last

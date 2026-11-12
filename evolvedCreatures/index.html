@@ -39,98 +39,215 @@ try {
 
 //<core> Physik und Evolution, ohne DOM. Der Node-Test schneidet diesen Block aus.
 const DT = 0.005;      // Timestep in s
-const SETTLE = 1;      // s ohne Wertung, damit Umfallen keine Strecke zählt
+const SETTLE = 2;      // s ohne Wertung, damit Umfallen keine Strecke zählt
 const TRIAL = 6;       // s gewertete Strecke
-const POP = 20, KEEP = 4, MUTATIONS = 2, SIGMA = 0.2;
+const N0 = Math.round(SETTLE / DT), N = N0 + Math.round(TRIAL / DT);
+const POP = 30, KEEP = 6, MUTATIONS = 2, SIGMA = 0.2;
+const MAX_NODES = 4, MAX_CONNS = 6, MAX_LIMBS = 10;
 
-// Vier Beine an den Ecken des Rumpfs, je Hüfte (Achse z) und Knie (klappt nach unten).
-const LEGS = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
-const HIP = [-0.6, 0.6], KNEE = [0.3, 1.5];           // Gelenkbereiche in rad
-const RANGE = LEGS.flatMap(() => [HIP, KNEE]);
-const NJ = RANGE.length, GENES = NJ * 3;              // pro Gelenk: Frequenz, Phase, Amplitude
-
-const XML = `<mujoco>
-  <compiler angle="radian"/>
-  <option timestep="${DT}"/>
-  <default>
-    <geom density="300" friction="1 0.005 0.0001"/>
-    <joint damping="1" armature="0.01" limited="true"/>
-    <position kp="40" forcerange="-20 20"/>
-  </default>
-  <worldbody>
-    <geom type="plane" size="0 0 1"/>
-    <body pos="0 0 0.35">
-      <freejoint/>
-      <geom type="box" size="0.25 0.15 0.06"/>
-      ${LEGS.map(([sx, sy], i) => `
-      <body pos="${sx * 0.25} ${sy * 0.15} 0">
-        <joint name="hip${i}" axis="0 0 1" range="${HIP.join(' ')}"/>
-        <geom type="capsule" size="0.04" fromto="0 0 0 0 ${sy * 0.25} 0"/>
-        <body pos="0 ${sy * 0.25} 0">
-          <joint name="knee${i}" axis="${-sy} 0 0" range="${KNEE.join(' ')}"/>
-          <geom type="capsule" size="0.04" fromto="0 0 0 0 ${sy * 0.25} 0"/>
-        </body>
-      </body>`).join('')}
-    </body>
-  </worldbody>
-  <actuator>
-    ${LEGS.map((_, i) => `<position joint="hip${i}"/><position joint="knee${i}"/>`).join('')}
-  </actuator>
-</mujoco>`;
-
-const model = mujoco.MjModel.from_xml_string(XML);
-const evalData = new mujoco.MjData(model);
-
-// CPG: Sollwinkel pro Gelenk = Mitte + Amplitude * sin(2 pi f t + Phase). Gene liegen in [0,1].
-function setCtrl(g, t, ctrl) {
-  for (let j = 0; j < NJ; j++) {
-    const [lo, hi] = RANGE[j], f = 0.5 + 2 * g[j * 3];
-    const s = t < 0 ? 0 : g[j * 3 + 2] * Math.sin(2 * Math.PI * (f * t + g[j * 3 + 1]));
-    ctrl[j] = (lo + hi) / 2 + (hi - lo) / 2 * s;
-  }
-}
-
-// Fitness: horizontale Strecke des Rumpfs (Body 1) nach der Settling-Phase.
-function evaluate(g) {
-  mujoco.mj_resetData(model, evalData);
-  const ctrl = evalData.ctrl, xpos = evalData.xpos;
-  const n0 = Math.round(SETTLE / DT), n = n0 + Math.round(TRIAL / DT);
-  let x0 = 0, y0 = 0;
-  for (let i = 0; i < n; i++) {
-    if (i === n0) { x0 = xpos[3]; y0 = xpos[4]; }
-    setCtrl(g, (i - n0) * DT, ctrl);
-    mujoco.mj_step(model, evalData);
-  }
-  const d = Math.hypot(xpos[3] - x0, xpos[4] - y0);
-  return Number.isFinite(d) ? d : 0;   // explodierte Simulation zählt nicht
-}
-
+const rnd = n => Math.floor(Math.random() * n);
+const pick = a => a[rnd(a.length)];
+const lerp = (a, b, t) => a + (b - a) * t;
 const clamp01 = v => Math.min(1, Math.max(0, v));
 const noise = () => (Math.random() + Math.random() + Math.random() - 1.5) * 2 * SIGMA;
-function mutate(g) {
-  const c = g.slice();
-  for (let k = 0; k < MUTATIONS; k++) {
-    const i = Math.floor(Math.random() * GENES);
-    c[i] = clamp01(c[i] + noise());
+const genes = n => Array.from({ length: n }, Math.random);
+
+// Genotyp nach Sims: gerichteter Graph. Ein Knoten beschreibt ein Glied (Quader plus Gelenk
+// zum Elternglied), eine Verbindung hängt ein Kindglied an. Alle v-Gene liegen in [0,1].
+//   Genom.v = [Frequenz]
+//   Knoten.v = [Länge, Breite, Höhe, Gelenkbereich, Amplitude], axis 0..2, recur 1..3
+//   Verbindung.v = [Position am Elternglied, Yaw, Pitch, Skalierung, Phase],
+//     mirror: zweites Kind gespiegelt an der xz-Ebene, anti: dieses läuft gegenphasig,
+//     terminal: nur am Ende einer rekursiven Kette
+const newNode = () => ({ v: genes(5), axis: rnd(3), recur: 1 + rnd(3), conns: [] });
+const newConn = to => ({ to, v: genes(5), mirror: Math.random() < 0.5, anti: Math.random() < 0.5, terminal: false });
+
+// Eine Mutation. Strukturänderungen (ab 0.85) sind selten, weil Körper und Steuerung
+// sonst nie zueinander finden.
+function mutate(G) {
+  const g = structuredClone(G), nodes = g.nodes, conns = nodes.flatMap(n => n.conns), r = Math.random();
+  if (r < 0.7) {
+    const o = pick([g, ...nodes, ...conns]), i = rnd(o.v.length);
+    o.v[i] = clamp01(o.v[i] + noise());
+  } else if (r < 0.85) {
+    const o = pick([...nodes, ...conns]);
+    if (o.conns) { if (Math.random() < 0.5) o.axis = rnd(3); else o.recur = 1 + rnd(3); }
+    else { const k = pick(['mirror', 'anti', 'terminal', 'to']); if (k === 'to') o.to = rnd(nodes.length); else o[k] = !o[k]; }
+  } else if (r < 0.92) {
+    if (conns.length < MAX_CONNS) pick(nodes).conns.push(newConn(rnd(nodes.length)));
+  } else if (r < 0.96) {
+    if (conns.length > 1) { const n = pick(nodes.filter(n => n.conns.length)); n.conns.splice(rnd(n.conns.length), 1); }
+  } else if (nodes.length < MAX_NODES && conns.length < MAX_CONNS) {
+    nodes.push(newNode());
+    pick(nodes.slice(0, -1)).conns.push(newConn(nodes.length - 1));
   }
+  return g;
+}
+
+function randomGenome() {
+  let g = { v: genes(1), nodes: [newNode(), newNode()] };
+  g.nodes[0].conns.push(newConn(1));
+  for (let i = 0; i < 3; i++) g = mutate(g);
+  return g;
+}
+
+// Genotyp zu Phänotyp: Graph ab Knoten 0 in der Breite ablaufen. count zählt pro Pfad, wie oft
+// ein Knoten schon vorkam; recur begrenzt das, so entstehen Ketten aus Selbstverbindungen.
+function grow(G) {
+  const root = { n: 0, scale: 1, sign: 1, phase: 0, count: { 0: 1 }, kids: [] };
+  const queue = [root];
+  let limbs = 1;
+  while (queue.length) {
+    const p = queue.shift(), pn = G.nodes[p.n];
+    for (const c of pn.conns) {
+      const seen = p.count[c.to] || 0;
+      if (seen >= G.nodes[c.to].recur) continue;
+      if (c.terminal && p.count[p.n] < pn.recur) continue;
+      for (const s of c.mirror ? [1, -1] : [1]) {
+        if (limbs++ >= MAX_LIMBS) return root;
+        const kid = {
+          n: c.to, c, scale: p.scale * lerp(0.6, 1.1, c.v[3]), sign: p.sign * s,
+          phase: p.phase + c.v[4] + (s < 0 && c.anti ? 0.5 : 0),
+          count: { ...p.count, [c.to]: seen + 1 }, kids: [],
+        };
+        p.kids.push(kid); queue.push(kid);
+      }
+    }
+  }
+  return root;
+}
+
+const f3 = a => a.map(v => v.toFixed(4)).join(' ');
+
+// Ein Glied als MJCF. Der Quader liegt entlang lokal +x, das Gelenk sitzt am Ursprung;
+// beim Wurzelglied liegt der Quader mittig. parent = [Mitte x, halbe Länge] des Elternglieds.
+function limbXML(G, L, joints, parent) {
+  const node = G.nodes[L.n];
+  const h = [lerp(0.08, 0.3, node.v[0]), lerp(0.04, 0.2, node.v[1]), lerp(0.04, 0.2, node.v[2])].map(v => v * L.scale);
+  const cx = parent ? h[0] : 0;
+  const kids = L.kids.map(k => limbXML(G, k, joints, [cx, h[0]])).join('');
+  const geom = `<geom type="box" size="${f3(h)}" pos="${cx.toFixed(4)} 0 0"/>`;
+  if (!parent) return `<body><freejoint/>${geom}${kids}</body>`;
+
+  const c = L.c, s = L.sign;
+  const yaw = s * lerp(-Math.PI, Math.PI, c.v[1]), pitch = lerp(-Math.PI / 2, Math.PI / 2, c.v[2]);
+  const c1 = Math.cos(yaw / 2), s1 = Math.sin(yaw / 2), c2 = Math.cos(pitch / 2), s2 = Math.sin(pitch / 2);
+  const quat = [c1 * c2, -s1 * s2, c1 * s2, s1 * c2];                 // Rz(yaw) * Ry(pitch)
+  // Spiegelung an der xz-Ebene: Yaw kehrt um, die Drehachse a wird zu (-ax, ay, -az).
+  const axis = [0, 0, 0]; axis[node.axis] = node.axis === 1 ? 1 : s;
+  const range = lerp(0.3, 1.3, node.v[3]);
+  const force = Math.max(2, 3200 * h[1] * h[2]);                      // Kraft wächst mit dem Querschnitt
+  const j = joints.length;
+  joints.push({ range, amp: node.v[4], phase: L.phase, force });
+  return `<body pos="${(parent[0] + (c.v[0] * 2 - 1) * parent[1]).toFixed(4)} 0 0" quat="${f3(quat)}">
+    <joint name="j${j}" axis="${axis.join(' ')}" range="${-range} ${range}" damping="${force / 20}"/>${geom}${kids}</body>`;
+}
+
+// Baut eine Kreatur: MJCF erzeugen, kompilieren, Starthöhe so setzen, dass nichts im Boden steckt.
+// Glieder kollidieren nur mit dem Boden (contype/conaffinity).
+// ponytail: keine Selbstkollision. Glieder können sich durchdringen; dafür gibt es keine
+// Explosionen bei überlappenden Geschwistern und keinen Quetsch-Exploit.
+function hatch(G) {
+  const joints = [], body = limbXML(G, grow(G), joints, null);
+  const xml = `<mujoco>
+  <compiler angle="radian"/>
+  <option timestep="${DT}" integrator="implicitfast"/>
+  <default>
+    <geom density="300" contype="1" conaffinity="0"/>
+    <joint armature="0.01" limited="true"/>
+  </default>
+  <worldbody>
+    <geom type="plane" size="0 0 1" contype="0" conaffinity="1"/>
+    ${body}
+  </worldbody>
+  <actuator>
+    ${joints.map((j, i) => `<position joint="j${i}" kp="${2 * j.force}" forcerange="${-j.force} ${j.force}"/>`).join('')}
+  </actuator>
+</mujoco>`;
+  const model = mujoco.MjModel.from_xml_string(xml), data = new mujoco.MjData(model);
+  mujoco.mj_forward(model, data);
+  const p = data.geom_xpos, rb = model.geom_rbound;
+  let low = Infinity;
+  for (let i = 1; i < model.ngeom; i++) low = Math.min(low, p[i * 3 + 2] - rb[i]);
+  const c = { model, data, joints, freq: lerp(0.5, 2.5, G.v[0]), z0: 0.02 - low, step: 0, limbs: model.ngeom - 1 };
+  reset(c);
   return c;
 }
 
-let pop = Array.from({ length: POP }, () => ({ g: Array.from({ length: GENES }, Math.random) }));
-let generation = 0, cursor = 0, champion = null;
+function reset(c) {
+  mujoco.mj_resetData(c.model, c.data);
+  c.data.qpos[2] = c.z0;
+  c.step = 0;
+}
 
-// Bewertet ein Individuum pro Aufruf. Ist die Generation durch: die besten KEEP überleben,
+function free(c) { c.data.delete(); c.model.delete(); }
+
+// CPG: Sollwinkel pro Gelenk = Bereich * Amplitude * sin(2 pi (f t + Phase)). Eine Frequenz
+// pro Kreatur; die Phase summiert sich entlang der Verbindungen (Welle durch eine Kette).
+function advance(c, n) {
+  const ctrl = c.data.ctrl;
+  for (; n > 0; n--, c.step++) {
+    const t = (c.step - N0) * DT;
+    c.joints.forEach((j, i) => {
+      ctrl[i] = t < 0 ? 0 : j.range * j.amp * Math.sin(2 * Math.PI * (c.freq * t + j.phase));
+    });
+    mujoco.mj_step(c.model, c.data);
+  }
+}
+
+// Bewertung in Scheiben, damit die Anzeige flüssig bleibt. Fitness ist die horizontale
+// Strecke des Schwerpunkts (subtree_com des Wurzelglieds) nach der Settling-Phase.
+function startEval(g) {
+  let c = null;
+  try { c = hatch(g); } catch (e) { /* nicht kompilierbar: Fitness 0 */ }
+  if (c && !c.joints.length) { free(c); c = null; }
+  return { c, x0: 0, y0: 0 };
+}
+
+function runEval(job, steps) {
+  const c = job.c;
+  if (!c) return 0;
+  if (c.step < N0) {
+    advance(c, Math.min(steps, N0 - c.step));
+    if (c.step === N0) { job.x0 = c.data.subtree_com[3]; job.y0 = c.data.subtree_com[4]; }
+    return undefined;
+  }
+  advance(c, Math.min(steps, N - c.step));
+  if (c.step < N) return undefined;
+  const d = Math.hypot(c.data.subtree_com[3] - job.x0, c.data.subtree_com[4] - job.y0);
+  free(c);
+  return Number.isFinite(d) && d < 5 * TRIAL ? d : 0;   // explodierte Simulation zählt nicht
+}
+
+let pop = Array.from({ length: POP }, () => ({ g: randomGenome() }));
+let generation = 0, champion = null, job = null, current = null;
+
+// Arbeitet ms Millisekunden an der laufenden Generation. Ist sie durch: die besten KEEP
+// überleben unverändert (und werden nicht neu bewertet, die Physik ist deterministisch),
 // der Rest sind mutierte Kopien von ihnen.
-// ponytail: läuft im Hauptthread, ein Individuum pro Frame. Web Worker, sobald POP oder TRIAL wachsen.
-function evolveStep() {
-  pop[cursor].fit = evaluate(pop[cursor].g);
-  if (++cursor < POP) return;
-  pop.sort((a, b) => b.fit - a.fit);
-  champion = { g: pop[0].g, fit: pop[0].fit, generation };
-  const elite = pop.slice(0, KEEP);
-  pop = elite.concat(Array.from({ length: POP - KEEP },
-    () => ({ g: mutate(elite[Math.floor(Math.random() * KEEP)].g) })));
-  generation++; cursor = 0;
+// ponytail: läuft im Hauptthread mit Zeitbudget pro Frame. Web Worker, sobald das nicht reicht.
+function evolveStep(ms) {
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
+    if (!job) {
+      current = pop.find(p => p.fit === undefined);
+      if (!current) {
+        pop.sort((a, b) => b.fit - a.fit);
+        champion = { g: pop[0].g, fit: pop[0].fit, generation };
+        const elite = pop.slice(0, KEEP);
+        pop = elite.concat(Array.from({ length: POP - KEEP }, () => {
+          let g = pick(elite).g;
+          for (let k = 0; k < MUTATIONS; k++) g = mutate(g);
+          return { g };
+        }));
+        generation++;
+        continue;
+      }
+      job = startEval(current.g);
+    }
+    const fit = runEval(job, 100);
+    if (fit !== undefined) { current.fit = fit; job = null; }
+  }
 }
 //</core>
 
@@ -158,61 +275,59 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-// Ein Mesh pro Geom, Transform kommt jedes Frame aus geom_xpos / geom_xmat (row-major).
-const CAPSULE = mujoco.mjtGeom.mjGEOM_CAPSULE.value, BOX = mujoco.mjtGeom.mjGEOM_BOX.value;
+// Ein Mesh pro Quader, Transform kommt jedes Frame aus geom_xpos / geom_xmat (row-major).
+const BOX = mujoco.mjtGeom.mjGEOM_BOX.value;
 const material = new THREE.MeshStandardMaterial({ color: 0xcfcfcf, roughness: 0.6 });
-const meshes = [];
-for (let i = 0; i < model.ngeom; i++) {
-  const type = model.geom_type[i], [a, b, c] = model.geom_size.subarray(i * 3, i * 3 + 3);
-  let geo = null;
-  if (type === BOX) geo = new THREE.BoxGeometry(2 * a, 2 * b, 2 * c);
-  if (type === CAPSULE) geo = new THREE.CapsuleGeometry(a, 2 * b, 6, 16).rotateX(Math.PI / 2);
-  if (!geo) { meshes.push(null); continue; }   // Boden zeichnet das Grid
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.matrixAutoUpdate = false;
-  scene.add(mesh);
-  meshes.push(mesh);
+let shown = null, shownInfo = null, meshes = [];
+
+function show(info) {
+  if (shown) free(shown);
+  meshes.forEach(m => { if (m) { scene.remove(m); m.geometry.dispose(); } });
+  shown = hatch(info.g);
+  shownInfo = info;
+  const { model } = shown;
+  meshes = Array.from({ length: model.ngeom }, (_, i) => {
+    if (model.geom_type[i] !== BOX) return null;   // Boden zeichnet das Grid
+    const [a, b, c] = model.geom_size.subarray(i * 3, i * 3 + 3);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(2 * a, 2 * b, 2 * c), material);
+    mesh.matrixAutoUpdate = false;
+    scene.add(mesh);
+    return mesh;
+  });
 }
 
-const viewData = new mujoco.MjData(model);
-let shown = pop[0], viewStep = 0, last = performance.now();
-const focus = new THREE.Vector3(0, 0, 0.2);
+show({ g: pop[0].g });
+let last = performance.now();
+const focus = new THREE.Vector3(0, 0, 0.3);
 
 function frame(now) {
   requestAnimationFrame(frame);
-  evolveStep();
+  evolveStep(8);
 
   // Replay in Echtzeit; nach einem Durchlauf den aktuellen Champion zeigen.
-  const total = Math.round((SETTLE + TRIAL) / DT);
-  let steps = Math.min(10, Math.round((now - last) / 1000 / DT));
+  const steps = Math.min(10, Math.round((now - last) / 1000 / DT));
   last = now;
-  const ctrl = viewData.ctrl;
-  while (steps-- > 0) {
-    if (viewStep >= total) {
-      shown = champion ?? shown;
-      viewStep = 0;
-      mujoco.mj_resetData(model, viewData);
-    }
-    setCtrl(shown.g, viewStep * DT - SETTLE, ctrl);
-    mujoco.mj_step(model, viewData);
-    viewStep++;
+  if (shown.step >= N) {
+    if (champion && champion !== shownInfo) show(champion); else reset(shown);
   }
+  advance(shown, Math.min(steps, N - shown.step));
 
-  const p = viewData.geom_xpos, m = viewData.geom_xmat;
+  const p = shown.data.geom_xpos, m = shown.data.geom_xmat;
   meshes.forEach((mesh, i) => mesh && mesh.matrix.set(
     m[i * 9], m[i * 9 + 1], m[i * 9 + 2], p[i * 3],
     m[i * 9 + 3], m[i * 9 + 4], m[i * 9 + 5], p[i * 3 + 1],
     m[i * 9 + 6], m[i * 9 + 7], m[i * 9 + 8], p[i * 3 + 2],
     0, 0, 0, 1));
 
-  const x = viewData.xpos;
-  focus.lerp(new THREE.Vector3(x[3], x[4], 0.2), 0.05);
-  camera.position.set(focus.x + 2.2, focus.y - 3, 1.6);
+  const com = shown.data.subtree_com;
+  focus.lerp(new THREE.Vector3(com[3], com[4], 0.3), 0.05);
+  camera.position.set(focus.x + 3, focus.y - 4, 2.2);
   camera.lookAt(focus);
   renderer.render(scene, camera);
 
   hud.textContent = `generation ${generation}\n` + (champion
-    ? `best ${champion.fit.toFixed(2)} m in ${TRIAL} s\nshowing champion of generation ${shown.generation ?? 0}`
+    ? `best ${champion.fit.toFixed(2)} m in ${TRIAL} s\n`
+      + `showing champion of generation ${shownInfo.generation ?? 0}, ${shown.limbs} limbs`
     : 'evaluating first generation');
 }
 requestAnimationFrame(frame);

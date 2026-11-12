@@ -36,12 +36,13 @@ factor, and a creature that flips its root limb over scores zero. Walking and
 crawling win over rolling.
 
 The joints are driven by sine oscillators, one frequency per creature, with a
-phase that adds up along the limbs. On top of that, every limb type carries a
-small neural network, as in Sims' local neurons: it reads the joint's own
+phase that adds up along the limbs. Optionally, under Settings, every limb type
+also carries a small neural network, as in Sims' local neurons: it reads the joint's own
 angle, its parent's angle, ground contact and the tilt of the body, and adds
 its output to the rhythm. A new network starts silent, so evolution begins
-from the plain rhythm. The panel on the left shows each network with its live
-activations. Hovering a name in the list outlines that creature in red.
+from the plain rhythm. The panel on the left then shows each network with its live
+activations. It is off by default: in hour-long runs evolution did better
+without it, and often silenced the network on its own. Hovering a name in the list outlines that creature in red.
 
 Every creature gets a name derived from its genome, such as Pneumatic Gecko.
 Limbs are coloured by the genome node they were built from. The panel on the

@@ -246,7 +246,7 @@ const SPEC = [
   { group: 'Body', key: 'maxNodes', label: 'Max limb types', help: 'How many different limb types a genome may have. Each type has its own colour.', def: 4, min: 1, max: 4, step: 1 },
   { group: 'Body', key: 'mirror', label: 'Mirrored connections', help: 'Chance that a new connection attaches a mirrored pair of limbs instead of a single one.', def: 0.5, min: 0, max: 1, step: 0.05, unit: '%' },
   { group: 'Body', key: 'recur', label: 'Max chain length', help: 'How often a limb type may repeat along a chain, as in a tail or a leg with several segments.', def: 3, min: 1, max: 5, step: 1 },
-  { group: 'Control', key: 'net', label: 'Neural network', help: 'When on, every joint also listens to a small network that reads its own angle, its parent\'s angle, ground contact and the tilt of the body. When off, joints only follow their rhythm.', def: true },
+  { group: 'Control', key: 'net', label: 'Neural network', help: 'When on, every joint also listens to a small network that reads its own angle, its parent\'s angle, ground contact and the tilt of the body. When off, joints only follow their rhythm.', def: false },   // aus: über eine Stunde gemessen läuft die Evolution ohne Netz besser (CLAUDE.md)
   { group: 'Trial', key: 'trial', label: 'Trial length', help: 'Seconds of movement that count for fitness, after two seconds of settling.', def: 6, min: 3, max: 15, step: 1, unit: 's' },
   { group: 'Trial', key: 'upright', label: 'Tumbling scores zero', help: 'When on, a creature that flips its root limb over scores zero, so walking wins over rolling.', def: true },
 ];

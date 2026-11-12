@@ -92,6 +92,8 @@
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
   .tiles span { display: block; }
   .k { color: var(--ink-2); font-size: 12px; }
+  .statlink { font-size: 16px !important; line-height: 26px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+  .statlink:hover { color: var(--best); }
   .n { font: 20px var(--mono); }
   .legend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 4px !important; font-size: 12px; }
   .legend i { display: inline-block; width: 14px; height: 2px; margin-right: 5px; vertical-align: middle; background: var(--c); }
@@ -161,6 +163,7 @@
     <div><span class="k">best fitness</span><span class="n" id="s-best">0.00</span></div>
     <div><span class="k">mean fitness</span><span class="n" id="s-mean">0.00</span></div>
     <div><span class="k">champion, m/10s</span><span class="n" id="s-dist">0.00</span></div>
+    <div><span class="k">history</span><a class="n statlink" href="stats.html" target="_blank" rel="noopener">statistics</a></div>
   </section>
 
   <section>
@@ -359,6 +362,7 @@ function importGenome(g) {
 // tidy kürzt sie auf die aktuellen Grenzen, falls sie unter anderen Einstellungen entstand.
 function seedGenome(g) {
   for (const isl of islands) isl.pop[POP - 1] = { g: tidy(structuredClone(g)) };
+  events.push({ gen: generation, type: 'seed', name: nameOf(g) });
 }
 
 function tidy(g) {
@@ -494,7 +498,7 @@ function hatch(G, net = S.net) {
   const J = joints.length;
   // x, h, u: letzte Eingänge, Neuronen und Steuersignale pro Gelenk, auch für die Anzeige.
   const c = { net, model, data, joints, nodes: out.nodes, freq: lerp(0.5, 2.5, G.v[0]), z0: 0.02 - low, step: 0, limbs: model.ngeom - 1,
-    x: new Float64Array(J * NI), h: new Float64Array(J * NH), u: new Float64Array(J) };
+    x: new Float64Array(J * NI), h: new Float64Array(J * NH), u: new Float64Array(J), netSum: 0, rhySum: 0 };
   reset(c);
   return c;
 }
@@ -504,6 +508,7 @@ function reset(c) {
   c.data.qpos[2] = c.z0;
   c.step = 0;
   c.h.fill(0);
+  c.netSum = c.rhySum = 0;
 }
 
 function free(c) { c.data.delete(); c.model.delete(); }
@@ -520,6 +525,7 @@ function advance(c, n) {
       if (t < 0) { ctrl[i] = c.u[i] = 0; continue; }
       const osc = Math.sin(2 * Math.PI * (c.freq * t + j.phase));
       let u = j.amp * osc;
+      c.rhySum += Math.abs(u);
       if (c.net) {
         const x = c.x, o = i * NI, gi = j.geom;
         // Bodenkontakt: tiefste Ecke des Quaders, 1 auf dem Boden, 0 ab 3 cm darüber.
@@ -535,7 +541,8 @@ function advance(c, n) {
           let sum = w[NH * NI + k] * h[hb + k];
           for (let a = 0; a < NI; a++) sum += w[k * NI + a] * x[o + a];
           h[hb + k] = Math.tanh(sum);
-          u += w[NH * NI + NH + k] * h[hb + k];
+          const out = w[NH * NI + NH + k] * h[hb + k];
+          u += out; c.netSum += Math.abs(out);
         }
       }
       c.u[i] = Math.max(-1, Math.min(1, u));
@@ -576,6 +583,8 @@ function runEval(job, steps) {
   const d = Math.hypot(dx, dy) * (S.upright ? Math.max(0, job.upright) : 1);
   job.dist = Number.isFinite(d) ? Math.hypot(dx, dy) : 0;   // zurückgelegte Meter, ohne Abzug
   job.heading = Math.atan2(dy, dx);              // Laufrichtung, die Anzeige dreht alle auf +x
+  // Für die Statistik: Körperbau und wie stark das Netz den Rhythmus verändert (0 = gar nicht).
+  Object.assign(job, { limbs: c.limbs, joints: c.joints.length, types: new Set(c.nodes).size, net: c.rhySum ? c.netSum / c.rhySum : 0 });
   free(c);
   return Number.isFinite(d) && d < 5 * TRIAL ? d : 0;   // explodierte Simulation zählt nicht
 }
@@ -585,11 +594,29 @@ function runEval(job, steps) {
 // Eine Insel, die RESEED eigene Generationen ohne Fortschritt bleibt und nicht die beste ist,
 // beginnt mit Zufallskreaturen neu.
 const randomPop = () => Array.from({ length: POP }, () => ({ g: randomGenome() }));
+// Jede Kreatur bekommt einen Namen aus ihrem Genom (Adjektiv plus Tier, wie Ubuntu-Versionen).
+// Gleiches Genom, gleicher Name; ein mutiertes Kind heisst anders. Steht im Kern, weil auch das Ereignisprotokoll Namen braucht.
+const ADJECTIVES = ('Amber Bold Brisk Calm Clever Cosmic Crimson Curious Dapper Daring Dusty Eager Fuzzy Gentle Giddy Golden Grumpy Hasty Humble Jolly Keen Lanky Lucky Mellow Mighty Nimble Noble Plucky Quiet Rapid Rusty Shy Silent Sleepy Sly Snappy Stubborn Sunny Swift Tidy Trusty Velvet Wandering Wiry Witty Wobbly Zesty Zippy '
+  + 'Analog Async Atomic Binary Bionic Cached Carbon Chromed Coaxial Cyber Diesel Digital Elastic Electric Fractal Galvanic Geared Hex Hydraulic Inertial Ionic Kinetic Laminar Lunar Magnetic Modular Neon Nuclear Optical Orbital Parallel Photonic Pneumatic Quantum Radial Recursive Robotic Servo Solar Sonic Static Tensile Thermal Turbo Vector Voltaic Wired Zero').split(' ');
+const ANIMALS = 'Axolotl Badger Beetle Bison Capybara Cicada Crab Dingo Echidna Ferret Gecko Gibbon Heron Ibex Iguana Jackal Kiwi Koala Lemur Lobster Lynx Mantis Marmot Mole Narwhal Newt Ocelot Okapi Otter Pangolin Pelican Puffin Quokka Raccoon Salamander Shrew Sloth Stoat Tapir Termite Toad Urchin Vole Walrus Weasel Wombat Yak Zebu'.split(' ');
+function nameOf(g) {
+  let h = 2166136261;                               // FNV-1a über das Genom
+  for (const ch of JSON.stringify(g)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  h >>>= 0;
+  return ADJECTIVES[h % ADJECTIVES.length] + ' ' + ANIMALS[Math.floor(h / ADJECTIVES.length) % ANIMALS.length];
+}
+
 let islands = Array.from({ length: ISLANDS }, () => ({ pop: randomPop(), top: null, stale: 0, mean: 0 }));
 let turn = 0;          // Insel, die gerade rechnet
 let reseeds = 0;       // wie oft eine Insel neu begonnen hat
 let generation = 0, champion = null, job = null, current = null;
-let history = [];   // pro Generation [beste Fitness aller Inseln, mittlere Fitness über die Inseln]
+// Verlauf: pro Generation eine Zeile mit den Spalten in COLUMNS, danach die beste Fitness jeder
+// Insel. stats.html liest das aus dem Speicher. Ältere Läufe haben nur die ersten beiden Spalten.
+const COLUMNS = ['best', 'mean', 'metres', 'limbs', 'joints', 'types', 'net', 'island', 'ms'];
+let history = [];
+// Ereignisse: neuer Champion (mit Genom), Insel-Neustart, Ghost, seed. Für die Zeitleiste in stats.html.
+let events = [];
+let lastGenAt = performance.now();   // für die Dauer einer Generation
 let ghosts = [];    // archivierte Champions, ältester zuerst
 
 // Arbeitet ms Millisekunden an der laufenden Generation. Ist sie durch: die besten KEEP
@@ -607,18 +634,31 @@ function evolveStep(ms) {
         isl.mean = pop.reduce((a, p) => a + p.fit, 0) / POP;
         // generation im Champion ist die Generation, in der diese Kreatur zum ersten Mal vorn lag.
         if (!isl.top || pop[0].fit > isl.top.fit) {
-          isl.top = { g: pop[0].g, fit: pop[0].fit, dist: pop[0].dist, heading: pop[0].heading, generation };
+          const p = pop[0];
+          isl.top = { g: p.g, fit: p.fit, dist: p.dist, heading: p.heading, generation, limbs: p.limbs, joints: p.joints, types: p.types, net: p.net };
           isl.stale = 0;
         } else isl.stale++;
-        if (!champion || isl.top.fit > champion.fit) champion = isl.top;
-        const r3 = v => Math.round(v * 1000) / 1000, seen = islands.filter(i => i.top);
-        history.push([r3(champion.fit), r3(seen.reduce((a, i) => a + i.mean, 0) / seen.length)]);
+        const r3 = v => Math.round((v ?? 0) * 1000) / 1000, seen = islands.filter(i => i.top);
+        if (!champion || isl.top.fit > champion.fit) {
+          champion = isl.top;
+          const t = champion;
+          events.push({ gen: generation + 1, type: 'champion', name: nameOf(t.g), island: turn, fit: r3(t.fit), dist: r3(t.dist), limbs: t.limbs, joints: t.joints, types: t.types, net: r3(t.net), g: t.g });
+        }
+        const now = performance.now();
+        history.push([r3(champion.fit), r3(seen.reduce((a, i) => a + i.mean, 0) / seen.length), r3(champion.dist), champion.limbs ?? 0, champion.joints ?? 0,
+          champion.types ?? 0, r3(champion.net), islands.indexOf(islands.find(i => i.top === champion)), Math.round(now - lastGenAt),
+          ...islands.map(i => i.top ? r3(i.top.fit) : 0)]);
+        lastGenAt = now;
         // Ins Archiv nur, wer besser ist als der letzte Ghost. Sonst liefen bei Stillstand Kopien mit.
-        if ((generation + 1) % GHOST_EVERY === 0 && !(ghosts.at(-1)?.fit >= champion.fit)) ghosts = [...ghosts, champion].slice(-GHOSTS);
+        if ((generation + 1) % GHOST_EVERY === 0 && !(ghosts.at(-1)?.fit >= champion.fit)) {
+          ghosts = [...ghosts, champion].slice(-GHOSTS);
+          events.push({ gen: generation + 1, type: 'ghost', name: nameOf(champion.g) });
+        }
 
         if (isl.stale >= RESEED && isl.top !== champion) {
           Object.assign(isl, { pop: randomPop(), top: null, stale: 0 });
           reseeds++;
+          events.push({ gen: generation + 1, type: 'reseed', island: turn });
         } else {
           // Stillstand: ab STALE Generationen ohne Fortschritt gibt es alle STALE Generationen einen
           // Schub von KICK Generationen: dreifache Mutation, und der zweite Elternteil ist in der
@@ -644,7 +684,10 @@ function evolveStep(ms) {
       job = startEval(current.g);
     }
     const fit = runEval(job, 100);
-    if (fit !== undefined) { current.fit = fit; current.heading = job.heading ?? 0; current.dist = job.dist ?? 0; job = null; }
+    if (fit !== undefined) {
+      Object.assign(current, { fit, heading: job.heading ?? 0, dist: job.dist ?? 0, limbs: job.limbs ?? 0, joints: job.joints ?? 0, types: job.types ?? 0, net: job.net ?? 0 });
+      job = null;
+    }
   }
 }
 //</core>
@@ -663,13 +706,16 @@ try { window.history.replaceState(null, '', location.pathname + settingsQuery(S)
 
 // Zustand überlebt einen Neustart. ?reset in der URL beginnt von vorn. Ein Lauf gilt nur mit
 // den Einstellungen, mit denen er entstand; Läufe von vor den Einstellungen haben die Standardwerte.
-const STORE = 'evolvedCreatures.v5';
+const STORE = 'evolvedCreatures.v5';   // stats.html liest denselben Schlüssel
+let startedAt = new Date().toISOString();
 try {
   if (resetRequested) localStorage.removeItem(STORE);
   const saved = JSON.parse(localStorage.getItem(STORE));
   if (saved && JSON.stringify(cleanSettings(saved.settings ?? {})) === JSON.stringify(S)
       && saved.islands.length === ISLANDS && saved.islands.every(i => i.pop.length === POP)) {
     ({ islands, turn, reseeds, generation, champion, ghosts, history } = saved);
+    events = saved.events ?? [];
+    startedAt = saved.startedAt ?? startedAt;
     // JSON trennt gleiche Objekte: den Champion wieder auf das top seiner Insel zeigen lassen,
     // sonst gälte diese Insel nicht mehr als die beste und könnte neu beginnen.
     champion = islands.map(i => i.top).find(t => t && champion && t.fit === champion.fit) ?? champion;
@@ -974,7 +1020,7 @@ $('pause').addEventListener('click', () => {
   paused = !paused;
   $('pause').textContent = paused ? 'Resume' : 'Pause';
   $('pause').setAttribute('aria-pressed', paused);
-  rateAt = performance.now(); rateGen = generation;   // Pausenzeit zählt nicht in die Rate
+  rateAt = lastGenAt = performance.now(); rateGen = generation;   // Pausenzeit zählt weder in die Rate noch in die Dauer einer Generation
 });
 const inputs = {};
 for (const group of new Set(SPEC.map(o => o.group))) {
@@ -1061,17 +1107,6 @@ try { if (localStorage.getItem(NETPANEL) === 'closed') setNetPanel(false); } cat
 if (!S.net) $('netpanel').hidden = $('ntoggle').hidden = true;
 try { if (localStorage.getItem(PANEL) === 'closed') setPanel(false); } catch (e) { /* bleibt offen */ }
 
-// Jede Kreatur bekommt einen Namen aus ihrem Genom (Adjektiv plus Tier, wie Ubuntu-Versionen).
-// Gleiches Genom, gleicher Name; ein mutiertes Kind heisst anders. Gespeichert wird nichts.
-const ADJECTIVES = ('Amber Bold Brisk Calm Clever Cosmic Crimson Curious Dapper Daring Dusty Eager Fuzzy Gentle Giddy Golden Grumpy Hasty Humble Jolly Keen Lanky Lucky Mellow Mighty Nimble Noble Plucky Quiet Rapid Rusty Shy Silent Sleepy Sly Snappy Stubborn Sunny Swift Tidy Trusty Velvet Wandering Wiry Witty Wobbly Zesty Zippy '
-  + 'Analog Async Atomic Binary Bionic Cached Carbon Chromed Coaxial Cyber Diesel Digital Elastic Electric Fractal Galvanic Geared Hex Hydraulic Inertial Ionic Kinetic Laminar Lunar Magnetic Modular Neon Nuclear Optical Orbital Parallel Photonic Pneumatic Quantum Radial Recursive Robotic Servo Solar Sonic Static Tensile Thermal Turbo Vector Voltaic Wired Zero').split(' ');
-const ANIMALS = 'Axolotl Badger Beetle Bison Capybara Cicada Crab Dingo Echidna Ferret Gecko Gibbon Heron Ibex Iguana Jackal Kiwi Koala Lemur Lobster Lynx Mantis Marmot Mole Narwhal Newt Ocelot Okapi Otter Pangolin Pelican Puffin Quokka Raccoon Salamander Shrew Sloth Stoat Tapir Termite Toad Urchin Vole Walrus Weasel Wombat Yak Zebu'.split(' ');
-function nameOf(g) {
-  let h = 2166136261;                               // FNV-1a über das Genom
-  for (const ch of JSON.stringify(g)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  h >>>= 0;
-  return ADJECTIVES[h % ADJECTIVES.length] + ' ' + ANIMALS[Math.floor(h / ADJECTIVES.length) % ANIMALS.length];
-}
 // Angezeigt werden Meter pro 10 s, hochgerechnet aus der gewerteten Strecke von TRIAL Sekunden.
 const per10 = d => (d * 10 / TRIAL).toFixed(2);
 function canvasFor(id, cssHeight) {
@@ -1270,7 +1305,7 @@ function frame(now) {
   if (generation !== savedGeneration && !restarting) {
     savedGeneration = generation;
     // ponytail: schreibt jede Generation den ganzen Stand. Bei sehr langen Läufen history ausdünnen.
-    try { localStorage.setItem(STORE, JSON.stringify({ settings: S, islands, turn, reseeds, generation, champion, ghosts, history })); } catch (e) { /* Speicher voll oder gesperrt */ }
+    try { localStorage.setItem(STORE, JSON.stringify({ settings: S, islands, turn, reseeds, generation, champion, ghosts, history, events, startedAt })); } catch (e) { /* Speicher voll oder gesperrt */ }
     if (!$('panel').hidden) { drawTiles(); drawFitness(); }
   }
   if (!paused && now - rateAt > 5000) {

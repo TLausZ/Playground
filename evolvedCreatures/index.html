@@ -42,15 +42,17 @@
   #settings legend { padding: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
   .set { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; margin-top: 6px; }
   .set input[type=range] { grid-column: 1 / -1; width: 100%; margin: 2px 0 0; accent-color: var(--ink); }
-  .set output { font-family: var(--mono); }
-  .set output small { font-size: 12px; color: var(--ink-2); }
+  .set > span { white-space: nowrap; }
+  .set output { font-family: var(--mono); text-align: right; }
+  .set output small { display: block; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
   .set.chk { display: flex; align-items: center; gap: 8px; }
   .set.chk input { accent-color: var(--ink); margin: 0; }
   .help { display: inline-block; width: 15px; height: 15px; margin-left: 5px; padding: 0; border: 1px solid var(--ink-2); border-radius: 50%; background: none; color: var(--ink-2); font: 10px/13px system-ui, sans-serif; text-align: center; vertical-align: 1px; cursor: help; }
   .help:hover, .help:focus-visible { background: var(--ink); color: var(--surface); outline: none; }
   #helpPop { margin: 0; max-width: 260px; padding: 12px; border: 1px solid var(--ink-2); border-radius: 4px; background: var(--surface); color: var(--ink-2); font-size: 12px; line-height: 1.4; }
   #helpTitle { margin-bottom: 4px; color: var(--ink); font-weight: 600; }
-  .btns { display: flex; gap: 8px; margin-top: 12px !important; }
+  .btns { display: flex; gap: 6px; margin-top: 12px !important; }
+  .btns .btn { padding: 4px 8px; white-space: nowrap; }
 
   #panel { width: 320px; flex: none; overflow-y: auto; padding: 16px; border-left: 1px solid var(--rule); }
   #panel h1 { margin: 0; font-size: 16px; font-weight: 650; }
@@ -108,7 +110,7 @@
     <summary>Settings</summary>
     <div id="controls"></div>
     <p id="estimate" class="note"></p>
-    <p class="btns"><button id="apply" class="btn" type="button">Apply and restart</button><button id="defaults" class="btn" type="button">Defaults</button></p>
+    <p class="btns"><button id="apply" class="btn" type="button">Apply and restart</button><button id="randomize" class="btn" type="button">Randomize</button><button id="defaults" class="btn" type="button">Defaults</button></p>
   </details>
   <div id="helpPop" popover><div id="helpTitle"></div><div id="helpText"></div></div>
 
@@ -194,7 +196,7 @@ const SPEC = [
   { group: 'Selection', key: 'pop', label: 'Creatures per island', help: 'Creatures evaluated in each generation of an island.', def: 30, min: 10, max: 100, step: 5 },
   { group: 'Selection', key: 'keep', label: 'Survivors per generation', help: 'The best creatures of a generation survive unchanged, the rest of the next generation descends from them. At most half the population.', def: 6, min: 1, max: 50, step: 1 },
   { group: 'Selection', key: 'islands', label: 'Islands', help: 'Independent populations that take turns. More islands find more different solutions, each one evolves more slowly.', def: 3, min: 1, max: 6, step: 1 },
-  { group: 'Selection', key: 'reseed', label: 'Restart a stale island after', help: 'An island that has not improved for this many of its own generations starts over with random creatures, unless it holds the champion.', def: 100, min: 50, max: 550, step: 50, unit: 'gen' },
+  { group: 'Selection', key: 'reseed', label: 'Island restart', help: 'An island that has not improved for this many of its own generations starts over with random creatures, unless it holds the champion. At the right end: never.', def: 100, min: 50, max: 550, step: 50, unit: 'gen' },
   { group: 'Body', key: 'maxLimbs', label: 'Max limbs', help: 'Upper limit of body parts, counting the repeats from chains and mirroring.', def: 10, min: 2, max: 16, step: 1 },
   { group: 'Body', key: 'maxNodes', label: 'Max limb types', help: 'How many different limb types a genome may have. Each type has its own colour.', def: 4, min: 1, max: 4, step: 1 },
   { group: 'Body', key: 'mirror', label: 'Mirrored connections', help: 'Chance that a new connection attaches a mirrored pair of limbs instead of a single one.', def: 0.5, min: 0, max: 1, step: 0.05, unit: '%' },
@@ -782,6 +784,9 @@ function setInputs(s) {
 }
 $('controls').addEventListener('input', showInputs);
 $('defaults').addEventListener('click', () => setInputs(cleanSettings({})));
+// Zufällige Werte, gleichverteilt über die Stufen jedes Reglers. Wie Defaults: angewendet wird erst mit Apply.
+$('randomize').addEventListener('click', () => setInputs(cleanSettings(Object.fromEntries(SPEC.map(o =>
+  [o.key, typeof o.def === 'boolean' ? Math.random() < 0.5 : o.min + rnd(Math.round((o.max - o.min) / o.step) + 1) * o.step])))));
 twoClicks($('apply'), () => restartWith(readInputs()));
 setInputs(S);
 // Ob der Abschnitt offen ist, gilt pro Browser; nach Apply soll er offen bleiben.

@@ -41,10 +41,21 @@
   #settings fieldset { margin: 10px 0 0; padding: 0; border: 0; }
   #settings legend { padding: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
   .set { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; margin-top: 6px; }
-  .set input[type=range] { grid-column: 1 / -1; width: 100%; margin: 2px 0 0; accent-color: var(--ink); }
+  /* Eigener Regler, damit der Ghost des Standardwerts genau dort sitzt, wo der Knopf bei diesem
+     Wert sässe: Spur und Ghost liegen unter dem Input, dessen eigene Spur ist durchsichtig.
+     --v ist der Wert, --d der Standard, beide als Anteil 0 bis 1. */
+  .slider { --t: 14px; position: relative; grid-column: 1 / -1; height: 18px; margin-top: 2px; }
+  .slider .track { position: absolute; left: 0; right: 0; top: 7px; height: 4px; border-radius: 2px;
+    background: linear-gradient(to right, var(--ink) calc(var(--v) * (100% - var(--t)) + var(--t) / 2), var(--rule) 0); }
+  .slider .ghost { position: absolute; top: 2px; left: calc(var(--d) * (100% - var(--t))); width: var(--t); height: var(--t); box-sizing: border-box;
+    border: 1.5px solid var(--ink-2); border-radius: 50%; background: var(--surface); opacity: 0.6; }
+  .slider input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+  .slider input::-webkit-slider-runnable-track { height: 18px; background: transparent; }
+  .slider input::-webkit-slider-thumb { -webkit-appearance: none; width: var(--t); height: var(--t); margin-top: 2px; border-radius: 50%; background: var(--ink); }
+  .slider input::-moz-range-track { height: 18px; background: transparent; }
+  .slider input::-moz-range-thumb { width: var(--t); height: var(--t); border: 0; border-radius: 50%; background: var(--ink); }
   .set > span { white-space: nowrap; }
   .set output { font-family: var(--mono); text-align: right; }
-  .set output small { display: block; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
   .set.chk { display: flex; align-items: center; gap: 8px; }
   .set.chk input { accent-color: var(--ink); margin: 0; }
   .help { display: inline-block; width: 15px; height: 15px; margin-left: 5px; padding: 0; border: 1px solid var(--ink-2); border-radius: 50%; background: none; color: var(--ink-2); font: 10px/13px system-ui, sans-serif; text-align: center; vertical-align: 1px; cursor: help; }
@@ -74,10 +85,11 @@
   .legend i { display: inline-block; width: 14px; height: 2px; margin-right: 5px; vertical-align: middle; background: var(--c); }
   #f-read { margin-left: auto; font-family: var(--mono); color: var(--ink); }
   #race { list-style: none; margin: 0; padding: 0; font: 12px var(--mono); }
-  #race li { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: center; padding: 3px 0; }
-  #race b { flex: 1 0 calc(100% - 18px); font-weight: 600; color: var(--ink); }
-  #race b + span { margin-left: 18px; }
-  #race li span:nth-child(3) { margin-right: auto; }
+  #race li { display: grid; grid-template-columns: 10px 1fr auto; gap: 0 8px; align-items: center; padding: 3px 0; }
+  #race b { font-weight: 600; color: var(--ink); }
+  #race small { font-size: 12px; color: var(--ink-2); }
+  #race small:nth-of-type(1) { grid-column: 2; }
+  #race li > :nth-child(3), #race li > :nth-child(5) { text-align: right; }
   #race i { width: 10px; height: 10px; border-radius: 2px; background: var(--ink); opacity: var(--o); }
   #facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; }
   #facts dt { color: var(--ink-2); }
@@ -109,8 +121,8 @@
   <details id="settings">
     <summary>Settings</summary>
     <div id="controls"></div>
-    <p id="estimate" class="note"></p>
-    <p class="btns"><button id="apply" class="btn" type="button">Apply and restart</button><button id="randomize" class="btn" type="button">Randomize</button><button id="defaults" class="btn" type="button">Defaults</button></p>
+    <p id="estimate" class="note" title="Rough estimate for these settings"></p>
+    <p class="btns"><button id="apply" class="btn" type="button">Apply</button><button id="randomize" class="btn" type="button">Randomize</button><button id="defaults" class="btn" type="button">Defaults</button></p>
   </details>
   <div id="helpPop" popover><div id="helpTitle"></div><div id="helpText"></div></div>
 
@@ -124,32 +136,29 @@
   </section>
 
   <section>
-    <h2>Fitness per generation</h2>
+    <h2 data-help="Best and mean fitness of every generation. Hover the chart to read a generation. Ticks along the top mark the generations kept as ghosts.">Fitness per generation</h2>
     <p class="legend"><span><i style="--c: var(--best)"></i>best</span><span><i style="--c: var(--mean)"></i>mean</span><span id="f-read"></span></p>
     <canvas id="fit" height="120" role="img" aria-label="Best and mean fitness per generation"></canvas>
-    <p class="note">Ticks along the top mark the generations kept as ghosts.</p>
   </section>
 
   <section>
-    <h2>On the floor</h2>
-    <p class="note" style="margin: 0 0 6px !important">Fitness is the metres of the trial times the upright factor.</p>
+    <h2 data-help="The champion and its ghosts, with metres per 10 s and fitness. Fitness is the metres of the trial times the upright factor.">On the floor</h2>
     <ul id="race"></ul>
   </section>
 
   <section>
-    <h2>Genotype of the champion</h2>
+    <h2 data-help="A circle is a limb type, an arrow attaches a child limb. Double line: mirrored pair. Dashed: only at the end of a chain. The number says how often a limb type may repeat along a chain.">Genotype</h2>
     <svg id="geno" viewBox="0 0 288 152" role="img" aria-label="Genotype graph of the champion"></svg>
-    <p class="note">A circle is a limb type, an arrow attaches a child limb. Double line: mirrored pair. Dashed: only at the end of a chain. The number says how often a limb type may repeat along a chain.</p>
   </section>
 
   <section>
-    <h2>Joint angles, last 3 s</h2>
-    <p class="legend"><span><i style="--c: var(--mean)"></i>target</span><span><i style="--c: var(--ink); height: 2px"></i>actual, in the limb colour</span></p>
+    <h2 data-help="Target angle (grey) and actual angle (in the limb colour) of every joint over the last 3 s.">Joint angles</h2>
+    <p class="legend"><span><i style="--c: var(--mean)"></i>target</span><span><i style="--c: var(--ink); height: 2px"></i>actual</span></p>
     <canvas id="osc" role="img" aria-label="Target and actual angle of each joint"></canvas>
   </section>
 
   <section>
-    <h2>Champion</h2>
+    <h2 data-help="Upright factor: the smallest cosine of the root limb's tilt during the trial. 1 means it stayed level, 0 or less means it flipped over.">Champion</h2>
     <dl id="facts"></dl>
   </section>
 </aside>
@@ -698,11 +707,11 @@ function startRace() {
   drawGenotype(lead.g, race[0].c);
   $('race').replaceChildren(...race.map(r => {
     const li = document.createElement('li');
-    li.innerHTML = `<i style="--o: ${ALPHA[r.level]}"></i><b></b><span></span><span></span><span></span>`;
+    // Zeile 1: Name und Meter pro 10 s. Zeile 2: Generation und Fitness. Ghost oder Champion zeigt das Quadrat.
+    li.innerHTML = `<i style="--o: ${ALPHA[r.level]}"></i><b></b><span></span><small></small><small></small>`;
     li.children[1].textContent = nameOf(r.info.g);
-    li.children[2].textContent = r.info.generation === undefined ? 'random creature'
-      : `gen ${r.info.generation + 1} ${r.level ? 'ghost' : 'champion'}`;
-    li.children[3].textContent = r.info.dist === undefined ? '' : per10(r.info.dist) + ' m';
+    li.children[2].textContent = r.info.dist === undefined ? '' : per10(r.info.dist) + ' m';
+    li.children[3].textContent = r.info.generation === undefined ? 'random' : 'gen ' + (r.info.generation + 1);
     li.children[4].textContent = r.info.fit === undefined ? '' : 'fitness ' + r.info.fit.toFixed(2);
     return li;
   }));
@@ -715,7 +724,7 @@ function com(r) {
 }
 
 // ---- Dashboard
-// Einstellungen: ein Regler pro Eintrag in SPEC. Geändert wird erst mit «Apply and restart».
+// Einstellungen: ein Regler pro Eintrag in SPEC. Geändert wird erst mit «Apply».
 const fmt = (o, v) => typeof o.def === 'boolean' ? '' : o.key === 'reseed' && v >= NEVER ? 'never'
   : o.unit === '%' ? Math.round(v * 100) + ' %' : o.unit ? v + ' ' + o.unit : String(v);
 // Erklärung pro Regler, nach dem Muster von Plotter/ContourDrawing: ein Popover links neben dem
@@ -739,6 +748,7 @@ function helpButton(o) {
   b.addEventListener('click', e => e.preventDefault());   // im Label sonst: Checkbox umschalten
   return b;
 }
+for (const h of document.querySelectorAll('#panel h2[data-help]')) h.append(helpButton({ label: h.textContent, help: h.dataset.help }));
 const inputs = {};
 for (const group of new Set(SPEC.map(o => o.group))) {
   const fs = document.createElement('fieldset');
@@ -753,7 +763,11 @@ for (const group of new Set(SPEC.map(o => o.group))) {
       label.append(input, name);
     } else {
       Object.assign(input, { type: 'range', min: o.min, max: o.max, step: o.step });
-      label.append(name, document.createElement('output'), input);
+      const slider = document.createElement('span');
+      slider.className = 'slider';
+      slider.innerHTML = '<span class="track"></span><span class="ghost" aria-hidden="true"></span>';
+      slider.append(input);
+      label.append(name, document.createElement('output'), slider);
     }
     inputs[o.key] = input;
     fs.append(label);
@@ -765,15 +779,19 @@ function showInputs() {
   inputs.keep.max = Math.floor(inputs.pop.value / 2);    // höchstens die Hälfte überlebt
   const s = readInputs();
   for (const o of SPEC) {
-    const out = inputs[o.key].parentElement.querySelector('output');
+    const out = inputs[o.key].closest('label').querySelector('output');
     if (!out) continue;
     out.textContent = fmt(o, s[o.key]);
-    if (s[o.key] !== o.def) out.append(' ', Object.assign(document.createElement('small'), { textContent: `(default ${fmt(o, o.def)})` }));
+    // Ghost am Standardwert. Bei keep hängt der Bereich an pop, darum immer mit dem aktuellen max.
+    const i = inputs[o.key], span = (i.max - i.min) || 1, frac = v => Math.min(1, Math.max(0, (v - i.min) / span));
+    i.parentElement.style.setProperty('--v', frac(s[o.key]));
+    i.parentElement.style.setProperty('--d', frac(o.def));
+    i.title = 'default ' + fmt(o, o.def);
   }
   // ponytail: Schätzung aus einer Messung bei den Standardwerten (rund 110 pro Minute, 24 neue
   // Kreaturen à 8 s). Glieder und Rechner ändern das; genauer wäre eine Messung pro Einstellung.
   const perMin = 110 * (24 * 8) / (Math.max(1, s.pop - s.keep) * (SETTLE + s.trial));
-  $('estimate').textContent = `Roughly ${Math.round(perMin)} generations per minute, ${Math.round(perMin / s.islands)} per island.`;
+  $('estimate').textContent = `about ${Math.round(perMin)} generations per minute`;
   $('apply').disabled = JSON.stringify(s) === JSON.stringify(S);
 }
 function setInputs(s) {
@@ -934,10 +952,8 @@ function drawTiles() {
   const d = champion?.dist;                    // fehlt in Speicherständen von vor dieser Kennzahl
   $('s-dist').textContent = d === undefined ? '–' : per10(d);
   $('s-up').textContent = d ? (champion.fit / d).toFixed(2) : '–';
-  $('status').textContent = !champion ? 'Evaluating the first generation.'
-    : `${ISLANDS} islands of ${POP} creatures take turns, the best ${KEEP} of each survive. `
-      + `Best per island: ${islands.map(i => i.top ? i.top.fit.toFixed(2) : 'new').join(', ')}. `
-      + `Islands restarted: ${reseeds}.`;
+  $('status').textContent = !champion ? 'first generation'
+    : `islands ${islands.map(i => i.top ? i.top.fit.toFixed(2) : 'new').join(', ')}` + (reseeds ? `, ${reseeds} restarted` : '');
 }
 
 // ---- Hauptschleife

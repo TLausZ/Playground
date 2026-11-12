@@ -275,6 +275,7 @@ const genes = n => Array.from({ length: n }, Math.random);
 // addiert wird. w = [W (NH x NI), U (NH), V (NH)] als Gene in [0,1], Gewicht = 4 g - 2.
 // V startet bei 0,5, also Gewicht 0: ein neues Netz reicht genau den Rhythmus durch.
 const NI = 6, NH = 3, NW = NH * NI + 2 * NH;
+const WEIGHT_SHARE = 0.2;   // Anteil der Zahlen-Mutationen, der die Netzgewichte trifft
 const INPUTS = ['angle', 'parent', 'contact', 'tilt', 'rhythm', 'bias'];
 const newWeights = () => [...genes(NH * NI + NH), ...Array(NH).fill(0.5)];
 const newNode = () => ({ v: genes(5), w: newWeights(), axis: rnd(3), recur: 1 + rnd(S.recur), conns: [] });
@@ -287,7 +288,10 @@ function mutate(G) {
   const g = structuredClone(G), nodes = g.nodes, conns = nodes.flatMap(n => n.conns), r = Math.random();
   const q = 1 - S.struct, p = S.struct / 15;
   if (r < q * 0.7 / 0.85) {
-    const a = pick([g.v, ...nodes.map(n => n.v), ...conns.map(c => c.v), ...(S.net ? nodes.map(n => n.w) : [])]), i = rnd(a.length);
+    // Mit Netz trifft ein fester Anteil der Zahlen-Mutationen die Gewichte, der Rest Körper und
+    // Rhythmus wie ohne Netz. Gleichmässig über alle Gene verteilt (24 Gewichte pro Gliedsorte)
+    // fehlten diese Mutationen bei der Feinarbeit am Körper; gemessen am 12. November 2026.
+    const a = S.net && Math.random() < WEIGHT_SHARE ? pick(nodes).w : pick([g.v, ...nodes.map(n => n.v), ...conns.map(c => c.v)]), i = rnd(a.length);
     a[i] = clamp01(a[i] + noise());
   } else if (r < q) {
     const o = pick([...nodes, ...conns]);

@@ -196,25 +196,33 @@ function advance(c, n) {
 }
 
 // Bewertung in Scheiben, damit die Anzeige flüssig bleibt. Fitness ist die horizontale
-// Strecke des Schwerpunkts (subtree_com des Wurzelglieds) nach der Settling-Phase.
+// Strecke des Schwerpunkts (subtree_com des Wurzelglieds) nach der Settling-Phase, mal
+// "upright": dem kleinsten Kosinus der Neigung des Wurzelglieds gegenüber seiner Lage beim
+// Messbeginn. Wer sich überschlägt, kommt auf 0; so gewinnt Laufen gegen Rollen. Drehen um
+// die Hochachse kostet nichts.
 function startEval(g) {
   let c = null;
   try { c = hatch(g); } catch (e) { /* nicht kompilierbar: Fitness 0 */ }
   if (c && !c.joints.length) { free(c); c = null; }
-  return { c, x0: 0, y0: 0 };
+  return { c, x0: 0, y0: 0, up: null, upright: 1 };
 }
 
 function runEval(job, steps) {
   const c = job.c;
   if (!c) return 0;
-  if (c.step < N0) {
-    advance(c, Math.min(steps, N0 - c.step));
-    if (c.step === N0) { job.x0 = c.data.subtree_com[3]; job.y0 = c.data.subtree_com[4]; }
-    return undefined;
+  // In 50er-Schritten, damit das Ergebnis nicht von der Scheibengrösse abhängt.
+  for (const end = Math.min(N, c.step + steps); c.step < end;) {
+    advance(c, Math.min(50 - c.step % 50, end - c.step));
+    if (c.step < N0 || c.step % 50) continue;
+    const m = c.data.xmat;                       // Wurzelglied: Zeile 3 der Rotationsmatrix
+    if (c.step === N0) {
+      job.x0 = c.data.subtree_com[3]; job.y0 = c.data.subtree_com[4];
+      job.up = [m[15], m[16], m[17]];
+    }
+    job.upright = Math.min(job.upright, job.up[0] * m[15] + job.up[1] * m[16] + job.up[2] * m[17]);
   }
-  advance(c, Math.min(steps, N - c.step));
   if (c.step < N) return undefined;
-  const d = Math.hypot(c.data.subtree_com[3] - job.x0, c.data.subtree_com[4] - job.y0);
+  const d = Math.hypot(c.data.subtree_com[3] - job.x0, c.data.subtree_com[4] - job.y0) * Math.max(0, job.upright);
   free(c);
   return Number.isFinite(d) && d < 5 * TRIAL ? d : 0;   // explodierte Simulation zählt nicht
 }
@@ -296,13 +304,28 @@ function show(info) {
   });
 }
 
-show({ g: pop[0].g });
+// Zustand überlebt einen Neustart. ?reset in der URL beginnt von vorn.
+const STORE = 'evolvedCreatures.v1';
+try {
+  if (new URLSearchParams(location.search).has('reset')) localStorage.removeItem(STORE);
+  const saved = JSON.parse(localStorage.getItem(STORE));
+  if (saved && saved.pop.length === POP && saved.pop.every(p => p.g.nodes.length)) {
+    ({ pop, generation, champion } = saved);
+  }
+} catch (e) { /* kein oder kaputter Speicherstand: neu beginnen */ }
+let savedGeneration = generation;
+
+show(champion ?? { g: pop[0].g });
 let last = performance.now();
 const focus = new THREE.Vector3(0, 0, 0.3);
 
 function frame(now) {
   requestAnimationFrame(frame);
   evolveStep(8);
+  if (generation !== savedGeneration) {
+    savedGeneration = generation;
+    try { localStorage.setItem(STORE, JSON.stringify({ pop, generation, champion })); } catch (e) { /* Speicher voll oder gesperrt */ }
+  }
 
   // Replay in Echtzeit; nach einem Durchlauf den aktuellen Champion zeigen.
   const steps = Math.min(10, Math.round((now - last) / 1000 / DT));
@@ -326,7 +349,7 @@ function frame(now) {
   renderer.render(scene, camera);
 
   hud.textContent = `generation ${generation}\n` + (champion
-    ? `best ${champion.fit.toFixed(2)} m in ${TRIAL} s\n`
+    ? `best fitness ${champion.fit.toFixed(2)}\n`
       + `showing champion of generation ${shownInfo.generation ?? 0}, ${shown.limbs} limbs`
     : 'evaluating first generation');
 }

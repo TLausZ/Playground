@@ -89,4 +89,4 @@ palette. `scripts/build_offline.py` makes the standalone copy.
 
 MIT, like the rest of the repository. The page loads MuJoCo (Apache-2.0) and
 Three.js (MIT) from jsDelivr. The offline copy embeds both, so if you pass it
-on, include their licence texts.
+on, include their license texts.

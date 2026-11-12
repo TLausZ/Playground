@@ -147,6 +147,7 @@ const POP = 30, KEEP = 6, MUTATIONS = 2, SIGMA = 0.2;
 const MAX_NODES = 4, MAX_CONNS = 6, MAX_LIMBS = 10;
 const GHOST_EVERY = 100, GHOSTS = 3;   // alle 100 Generationen ein Champion ins Archiv, 3 bleiben
 const STALE = 50, KICK = 10;           // nach 50 Generationen ohne Fortschritt 10 Generationen Schub
+const ISLANDS = 3, RESEED = 100;       // 3 Populationen; Neustart einer Insel nach 100 eigenen Generationen Stillstand
 
 const rnd = n => Math.floor(Math.random() * n);
 const pick = a => a[rnd(a.length)];
@@ -159,7 +160,7 @@ const genes = n => Array.from({ length: n }, Math.random);
 // zum Elternglied), eine Verbindung hängt ein Kindglied an. Alle v-Gene liegen in [0,1].
 //   Genom.v = [Frequenz]
 //   Knoten.v = [Länge, Breite, Höhe, Gelenkbereich, Amplitude], axis 0..2, recur 1..3
-//   Verbindung.v = [Position am Elternglied, Yaw, Pitch, Skalierung, Phase],
+//   Verbindung.v = [Versatz entlang des Elternglieds, Yaw, Pitch, Skalierung, Phase],
 //     mirror: zweites Kind gespiegelt an der xz-Ebene, anti: dieses läuft gegenphasig,
 //     terminal: nur am Ende einer rekursiven Kette
 const newNode = () => ({ v: genes(5), axis: rnd(3), recur: 1 + rnd(3), conns: [] });
@@ -255,7 +256,7 @@ function grow(G) {
 const f3 = a => a.map(v => v.toFixed(4)).join(' ');
 
 // Ein Glied als MJCF. Der Quader liegt entlang lokal +x, das Gelenk sitzt am Ursprung;
-// beim Wurzelglied liegt der Quader mittig. parent = [Mitte x, halbe Länge] des Elternglieds.
+// beim Wurzelglied liegt der Quader mittig. parent = [Mitte x, halbe Grössen] des Elternglieds.
 // out.nodes und out.joints füllen sich in Dokumentreihenfolge, also so, wie MuJoCo Geoms
 // und Gelenke nummeriert: Geom i+1 gehört zu out.nodes[i], Gelenk i liegt in qpos[7 + i].
 function limbXML(G, L, out, parent) {
@@ -267,7 +268,7 @@ function limbXML(G, L, out, parent) {
   const force = Math.max(2, 3200 * h[1] * h[2]);                      // Kraft wächst mit dem Querschnitt
   const j = out.joints.length;
   if (parent) out.joints.push({ range, amp: node.v[4], phase: L.phase, force, node: L.n });
-  const kids = L.kids.map(k => limbXML(G, k, out, [cx, h[0]])).join('');
+  const kids = L.kids.map(k => limbXML(G, k, out, [cx, h])).join('');
   const geom = `<geom type="box" size="${f3(h)}" pos="${cx.toFixed(4)} 0 0"/>`;
   if (!parent) return `<body><freejoint/>${geom}${kids}</body>`;
 
@@ -275,9 +276,17 @@ function limbXML(G, L, out, parent) {
   const yaw = s * lerp(-Math.PI, Math.PI, c.v[1]), pitch = lerp(-Math.PI / 2, Math.PI / 2, c.v[2]);
   const c1 = Math.cos(yaw / 2), s1 = Math.sin(yaw / 2), c2 = Math.cos(pitch / 2), s2 = Math.sin(pitch / 2);
   const quat = [c1 * c2, -s1 * s2, c1 * s2, s1 * c2];                 // Rz(yaw) * Ry(pitch)
+  // Ansatz an der Oberfläche des Elternglieds, wie bei Sims: Yaw und Pitch geben eine Richtung d,
+  // das Kind zeigt entlang d nach aussen. Der Strahl startet auf der Längsachse des Elternglieds
+  // (Gen 0 verschiebt ihn entlang der Achse) und der Ansatzpunkt ist dort, wo er den Quader verlässt.
+  // So stehen Glieder vom Körper ab, statt in ihm zu stecken.
+  const d = [Math.cos(yaw) * Math.cos(pitch), Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch)];
+  const [pcx, ph] = parent, o = [(c.v[0] * 2 - 1) * 0.8 * ph[0], 0, 0];
+  const t = Math.min(...d.map((di, i) => Math.abs(di) < 1e-9 ? Infinity : (ph[i] - Math.sign(di) * o[i]) / Math.abs(di)));
+  const pos = [pcx + o[0] + d[0] * t, d[1] * t, d[2] * t];
   // Spiegelung an der xz-Ebene: Yaw kehrt um, die Drehachse a wird zu (-ax, ay, -az).
   const axis = [0, 0, 0]; axis[node.axis] = node.axis === 1 ? 1 : s;
-  return `<body pos="${(parent[0] + (c.v[0] * 2 - 1) * parent[1]).toFixed(4)} 0 0" quat="${f3(quat)}">
+  return `<body pos="${f3(pos)}" quat="${f3(quat)}">
     <joint name="j${j}" axis="${axis.join(' ')}" range="${-range} ${range}" damping="${force / 20}"/>${geom}${kids}</body>`;
 }
 
@@ -368,46 +377,64 @@ function runEval(job, steps) {
   return Number.isFinite(d) && d < 5 * TRIAL ? d : 0;   // explodierte Simulation zählt nicht
 }
 
-let pop = Array.from({ length: POP }, () => ({ g: randomGenome() }));
+// Inseln: ISLANDS unabhängige Populationen, die reihum je eine Generation rechnen. Wie weit eine
+// Population kommt, hängt stark vom Zufall ihres Starts ab; mehrere Starts nutzen das aus.
+// Eine Insel, die RESEED eigene Generationen ohne Fortschritt bleibt und nicht die beste ist,
+// beginnt mit Zufallskreaturen neu.
+const randomPop = () => Array.from({ length: POP }, () => ({ g: randomGenome() }));
+let islands = Array.from({ length: ISLANDS }, () => ({ pop: randomPop(), top: null, stale: 0, mean: 0 }));
+let turn = 0;          // Insel, die gerade rechnet
+let reseeds = 0;       // wie oft eine Insel neu begonnen hat
 let generation = 0, champion = null, job = null, current = null;
-let history = [];   // pro Generation [beste, mittlere Fitness]
+let history = [];   // pro Generation [beste Fitness aller Inseln, mittlere Fitness über die Inseln]
 let ghosts = [];    // archivierte Champions, ältester zuerst
-let kicking = false;   // Stillstand: gerade läuft ein Schub mit mehr Mutation und fremden Genen
 
 // Arbeitet ms Millisekunden an der laufenden Generation. Ist sie durch: die besten KEEP
 // überleben unverändert (und werden nicht neu bewertet, die Physik ist deterministisch),
-// der Rest sind mutierte Kopien von ihnen.
+// der Rest sind Nachkommen von ihnen. Eine Generation ist ein Schritt einer Insel.
 // ponytail: läuft im Hauptthread mit Zeitbudget pro Frame. Web Worker, sobald das nicht reicht.
 function evolveStep(ms) {
   const end = performance.now() + ms;
   while (performance.now() < end) {
     if (!job) {
-      current = pop.find(p => p.fit === undefined);
+      const isl = islands[turn];
+      current = isl.pop.find(p => p.fit === undefined);
       if (!current) {
-        pop.sort((a, b) => b.fit - a.fit);
-        champion = { g: pop[0].g, fit: pop[0].fit, dist: pop[0].dist, heading: pop[0].heading, generation };
-        const r3 = v => Math.round(v * 1000) / 1000;
-        history.push([r3(pop[0].fit), r3(pop.reduce((a, p) => a + p.fit, 0) / POP)]);
+        const pop = isl.pop.sort((a, b) => b.fit - a.fit);
+        isl.mean = pop.reduce((a, p) => a + p.fit, 0) / POP;
+        // generation im Champion ist die Generation, in der diese Kreatur zum ersten Mal vorn lag.
+        if (!isl.top || pop[0].fit > isl.top.fit) {
+          isl.top = { g: pop[0].g, fit: pop[0].fit, dist: pop[0].dist, heading: pop[0].heading, generation };
+          isl.stale = 0;
+        } else isl.stale++;
+        if (!champion || isl.top.fit > champion.fit) champion = isl.top;
+        const r3 = v => Math.round(v * 1000) / 1000, seen = islands.filter(i => i.top);
+        history.push([r3(champion.fit), r3(seen.reduce((a, i) => a + i.mean, 0) / seen.length)]);
         // Ins Archiv nur, wer besser ist als der letzte Ghost. Sonst liefen bei Stillstand Kopien mit.
         if ((generation + 1) % GHOST_EVERY === 0 && !(ghosts.at(-1)?.fit >= champion.fit)) ghosts = [...ghosts, champion].slice(-GHOSTS);
-        // Stillstand: seit wie vielen Generationen ist die beste Fitness gleich? Ab STALE gibt es
-        // alle STALE Generationen einen Schub von KICK Generationen: dreifache Mutation, und der
-        // zweite Elternteil ist in der Hälfte der Fälle ein frisches Zufallsgenom. Reine
-        // Zufallskreaturen brächten nichts, sie fielen in der nächsten Generation wieder heraus.
-        let stale = 0;
-        for (let i = history.length - 1; i > 0 && history[i][0] <= history[i - 1][0]; i--) stale++;
-        kicking = stale >= STALE && stale % STALE < KICK;
-        const elite = pop.slice(0, KEEP);
-        // Nachkommen: 80 % Kopie, 10 % Crossover, 10 % Grafting, danach Mutationen. Sims nimmt
-        // 40/30/30 bei 300 Kreaturen; bei 30 bleiben damit zu wenige fein justierte Kopien übrig.
-        const partner = () => kicking && Math.random() < 0.5 ? randomGenome() : pick(elite).g;
-        pop = elite.concat(Array.from({ length: POP - KEEP }, () => {
-          const a = pick(elite).g, r = Math.random();
-          let g = r < 0.8 ? a : r < 0.9 ? crossover(a, partner()) : graft(a, partner());
-          for (let k = 0; k < MUTATIONS * (kicking ? 3 : 1); k++) g = mutate(g);
-          return { g };
-        }));
+
+        if (isl.stale >= RESEED && isl.top !== champion) {
+          Object.assign(isl, { pop: randomPop(), top: null, stale: 0 });
+          reseeds++;
+        } else {
+          // Stillstand: ab STALE Generationen ohne Fortschritt gibt es alle STALE Generationen einen
+          // Schub von KICK Generationen: dreifache Mutation, und der zweite Elternteil ist in der
+          // Hälfte der Fälle ein frisches Zufallsgenom. Reine Zufallskreaturen brächten nichts,
+          // sie fielen in der nächsten Generation wieder heraus.
+          const kicking = isl.stale >= STALE && isl.stale % STALE < KICK;
+          const elite = pop.slice(0, KEEP);
+          // Nachkommen: 80 % Kopie, 10 % Crossover, 10 % Grafting, danach Mutationen. Sims nimmt
+          // 40/30/30 bei 300 Kreaturen; bei 30 bleiben damit zu wenige fein justierte Kopien übrig.
+          const partner = () => kicking && Math.random() < 0.5 ? randomGenome() : pick(elite).g;
+          isl.pop = elite.concat(Array.from({ length: POP - KEEP }, () => {
+            const a = pick(elite).g, r = Math.random();
+            let g = r < 0.8 ? a : r < 0.9 ? crossover(a, partner()) : graft(a, partner());
+            for (let k = 0; k < MUTATIONS * (kicking ? 3 : 1); k++) g = mutate(g);
+            return { g };
+          }));
+        }
         generation++;
+        turn = (turn + 1) % ISLANDS;
         continue;
       }
       job = startEval(current.g);
@@ -419,12 +446,15 @@ function evolveStep(ms) {
 //</core>
 
 // Zustand überlebt einen Neustart. ?reset in der URL beginnt von vorn.
-const STORE = 'evolvedCreatures.v2';
+const STORE = 'evolvedCreatures.v4';
 try {
   if (new URLSearchParams(location.search).has('reset')) localStorage.removeItem(STORE);
   const saved = JSON.parse(localStorage.getItem(STORE));
-  if (saved && saved.pop.length === POP && saved.pop.every(p => p.g.nodes.length)) {
-    ({ pop, generation, champion, ghosts, history } = saved);
+  if (saved && saved.islands.length === ISLANDS && saved.islands.every(i => i.pop.length === POP)) {
+    ({ islands, turn, reseeds, generation, champion, ghosts, history } = saved);
+    // JSON trennt gleiche Objekte: den Champion wieder auf das top seiner Insel zeigen lassen,
+    // sonst gälte diese Insel nicht mehr als die beste und könnte neu beginnen.
+    champion = islands.map(i => i.top).find(t => t && champion && t.fit === champion.fit) ?? champion;
   }
 } catch (e) { /* kein oder kaputter Speicherstand: neu beginnen */ }
 let savedGeneration = generation;
@@ -549,7 +579,7 @@ function startRace() {
     r.meshes.forEach(m => m.geometry.dispose());
     r.tag.remove();
   }
-  const lead = champion ?? { g: pop[0].g };
+  const lead = champion ?? { g: islands[0].pop[0].g };
   const old = ghosts.filter(g => g.generation !== lead.generation).reverse();   // neuester zuerst
   race = [lead, ...old].map(spawn);
   traces = race[0].c.joints.map(() => []);
@@ -690,8 +720,9 @@ function drawTiles() {
   $('s-dist').textContent = d === undefined ? '–' : per10(d);
   $('s-up').textContent = d ? (champion.fit / d).toFixed(2) : '–';
   $('status').textContent = !champion ? 'Evaluating the first generation.'
-    : kicking ? 'No progress for a while: more mutation and fresh genes for a few generations.'
-    : `${POP} creatures per generation, the best ${KEEP} survive.`;
+    : `${ISLANDS} islands of ${POP} creatures take turns, the best ${KEEP} of each survive. `
+      + `Best per island: ${islands.map(i => i.top ? i.top.fit.toFixed(2) : 'new').join(', ')}. `
+      + `Islands restarted: ${reseeds}.`;
 }
 
 // ---- Hauptschleife
@@ -705,7 +736,7 @@ function frame(now) {
   if (generation !== savedGeneration && !restarting) {
     savedGeneration = generation;
     // ponytail: schreibt jede Generation den ganzen Stand. Bei sehr langen Läufen history ausdünnen.
-    try { localStorage.setItem(STORE, JSON.stringify({ pop, generation, champion, ghosts, history })); } catch (e) { /* Speicher voll oder gesperrt */ }
+    try { localStorage.setItem(STORE, JSON.stringify({ islands, turn, reseeds, generation, champion, ghosts, history })); } catch (e) { /* Speicher voll oder gesperrt */ }
     drawTiles(); drawFitness();
   }
   if (now - rateAt > 5000) {

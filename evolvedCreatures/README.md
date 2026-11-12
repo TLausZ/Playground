@@ -3,13 +3,14 @@
 Block creatures that evolve a body and a way to move, in the browser. The model
 follows Karl Sims' "Evolving Virtual Creatures" (1994): a genome is a small
 directed graph, each node a box-shaped limb with a hinge joint, each connection
-a place to attach a child limb. Self-connections make chains, mirrored
+a place on the parent's surface to attach a child limb. Self-connections make chains, mirrored
 connections make pairs of legs. The physics is MuJoCo, compiled to WebAssembly.
 
 Live: https://tlausz.github.io/Playground/evolvedCreatures/
 
-Every generation, 30 creatures get two seconds to settle and six seconds to
-cover ground. The six best survive, the rest are mutated copies of them,
+Three islands of 30 creatures evolve side by side and take turns. Every
+generation, the creatures of one island get two seconds to settle and six
+seconds to cover ground. The six best survive, the rest are mutated copies of them,
 some of them crossed or grafted with a second parent as in Sims' paper. The
 page replays the current champion while the next generation is evaluated in the
 background. Every 100 generations the champion is kept as a ghost, and the last

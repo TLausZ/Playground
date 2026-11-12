@@ -31,7 +31,8 @@ the genotype graph of the champion, and the target and actual angle of every
 joint.
 
 Progress is kept in `localStorage`, so evolution continues where it stopped.
-Press Restart twice, or add `?reset` to the URL, to start over.
+Pause stops evolution and replay. Press Restart twice, or add `?reset` to the
+URL, to start over.
 
 The Settings section of the panel has sliders for inheritance (mutations,
 crossover, grafting), selection (population, survivors, islands), body

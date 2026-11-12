@@ -61,7 +61,8 @@
   .help:hover, .help:focus-visible { background: var(--ink); color: var(--surface); outline: none; }
   #helpPop { margin: 0; max-width: 260px; padding: 12px; border: 1px solid var(--ink-2); border-radius: 4px; background: var(--surface); color: var(--ink-2); font-size: 12px; line-height: 1.4; }
   #helpTitle { margin-bottom: 4px; color: var(--ink); font-weight: 600; }
-  .btns { display: flex; gap: 6px; margin-top: 12px !important; }
+  .btns { display: flex; gap: 6px; }
+  #settings .btns { margin-top: 12px; }
   .btns .btn { padding: 4px 8px; white-space: nowrap; }
 
   #panel { width: 320px; flex: none; overflow-y: auto; padding: 16px; border-left: 1px solid var(--rule); }
@@ -111,8 +112,8 @@
 <body>
 <main id="view"><button id="ptoggle" type="button" title="Show or hide the dashboard" aria-controls="panel" aria-expanded="true">&rsaquo;</button></main>
 <aside id="panel" aria-label="Simulation dashboard">
-  <header><h1>Evolved Creatures</h1><button id="restart" class="btn" type="button">Restart</button></header>
-  <p id="status">loading MuJoCo (11 MB) ...</p>
+  <header><h1>Evolved Creatures</h1><span class="btns"><button id="pause" class="btn" type="button" aria-pressed="false">Pause</button><button id="restart" class="btn" type="button">Restart</button></span></header>
+  <p id="statusline"><span id="status">loading MuJoCo (11 MB) ...</span></p>
 
   <details id="settings">
     <summary>Settings</summary>
@@ -740,6 +741,19 @@ function helpButton(o) {
   return b;
 }
 for (const h of document.querySelectorAll('#panel h2[data-help]')) h.append(helpButton({ label: h.textContent, help: h.dataset.help }));
+$('statusline').append(helpButton({ label: 'Islands', get help() {
+  return `${ISLANDS} independent populations of ${POP} creatures take turns, one generation each. The best ${KEEP} of each survive. `
+    + `The numbers are the best fitness each island has reached; the champion comes from the best one. Islands restarted so far: ${reseeds}.`;
+} }));
+
+// Pause hält Evolution und Wiedergabe an; die Kamera lässt sich weiter drehen.
+let paused = false;
+$('pause').addEventListener('click', () => {
+  paused = !paused;
+  $('pause').textContent = paused ? 'Resume' : 'Pause';
+  $('pause').setAttribute('aria-pressed', paused);
+  rateAt = performance.now(); rateGen = generation;   // Pausenzeit zählt nicht in die Rate
+});
 const inputs = {};
 for (const group of new Set(SPEC.map(o => o.group))) {
   const fs = document.createElement('fieldset');
@@ -932,7 +946,7 @@ function drawTiles() {
   const d = champion?.dist;                    // fehlt in Speicherständen von vor dieser Kennzahl
   $('s-dist').textContent = d === undefined ? '–' : per10(d);
   $('status').textContent = !champion ? 'first generation'
-    : `islands ${islands.map(i => i.top ? i.top.fit.toFixed(2) : 'new').join(', ')}` + (reseeds ? `, ${reseeds} restarted` : '');
+    : `best per island: ${islands.map(i => i.top ? i.top.fit.toFixed(2) : 'new').join(', ')}`;
 }
 
 // ---- Hauptschleife
@@ -942,14 +956,14 @@ const focus = new THREE.Vector3(0, 0, 0.4), v3 = new THREE.Vector3();
 
 function frame(now) {
   requestAnimationFrame(frame);
-  evolveStep(8);
+  if (!paused) evolveStep(8);
   if (generation !== savedGeneration && !restarting) {
     savedGeneration = generation;
     // ponytail: schreibt jede Generation den ganzen Stand. Bei sehr langen Läufen history ausdünnen.
     try { localStorage.setItem(STORE, JSON.stringify({ settings: S, islands, turn, reseeds, generation, champion, ghosts, history })); } catch (e) { /* Speicher voll oder gesperrt */ }
     if (!$('panel').hidden) { drawTiles(); drawFitness(); }
   }
-  if (now - rateAt > 5000) {
+  if (!paused && now - rateAt > 5000) {
     $('s-rate').textContent = Math.round((generation - rateGen) / (now - rateAt) * 60000);
     rateAt = now; rateGen = generation;
   }
@@ -957,7 +971,7 @@ function frame(now) {
   // Alle laufen in Echtzeit und im Gleichschritt; nach einem Durchlauf neu aufstellen.
   const lead = race[0].c;
   if (lead.step >= N) startRace();
-  const steps = Math.min(10, Math.round((now - last) / 1000 / DT), N - race[0].c.step);
+  const steps = paused ? 0 : Math.min(10, Math.round((now - last) / 1000 / DT), N - race[0].c.step);
   last = now;
   for (const r of race) advance(r.c, steps);
 
@@ -1002,7 +1016,7 @@ function frame(now) {
 
   // Dashboard: Gelenkkurven jedes Frame.
   const c = race[0].c, q = c.data.qpos, ctrl = c.data.ctrl;
-  c.joints.forEach((j, i) => {
+  if (!paused) c.joints.forEach((j, i) => {
     traces[i].push([ctrl[i] / j.range, q[7 + i] / j.range]);
     if (traces[i].length > HISTORY) traces[i].shift();
   });

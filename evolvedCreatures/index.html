@@ -706,6 +706,10 @@ new ResizeObserver(() => {
   const w = view.clientWidth, h = view.clientHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
+  // Mit beiden Panels wird die Szene schmal. Damit der Champion nicht seitlich hinausläuft, bleibt
+  // der horizontale Blickwinkel mindestens so breit wie bei 40° vertikal und Seitenverhältnis 1,4.
+  const minHalf = Math.tan(20 * Math.PI / 180) * 1.4;
+  camera.fov = Math.min(75, 2 * Math.atan(Math.max(Math.tan(20 * Math.PI / 180), minHalf / camera.aspect)) * 180 / Math.PI);
   camera.updateProjectionMatrix();
 }).observe(view);
 
@@ -1094,7 +1098,8 @@ function frame(now) {
 
   // Alle laufen in Echtzeit und im Gleichschritt; nach einem Durchlauf neu aufstellen.
   const lead = race[0].c;
-  if (lead.step >= N) startRace();
+  const restarted = lead.step >= N;
+  if (restarted) startRace();
   const steps = paused ? 0 : Math.min(10, Math.round((now - last) / 1000 / DT), N - race[0].c.step);
   last = now;
   for (const r of race) advance(r.c, steps);
@@ -1113,7 +1118,8 @@ function frame(now) {
 
   const [x, y] = com(race[0]);
   camera.position.sub(focus);                       // Kamera wandert mit dem Ziel mit
-  focus.lerp(v3.set(x - 0.6, y, 0.4), 0.08);
+  v3.set(x, y, 0.4);
+  if (restarted) focus.copy(v3); else focus.lerp(v3, 0.15);   // Champion in der Bildmitte; beim Neustart springen statt zurückfliegen
   camera.position.add(focus);
   controls.target.copy(focus);
   controls.update();

@@ -38,7 +38,12 @@ Bräunl, ISAL 2024), which rebuilt Sims' model in Unity.
 Double-click `index.html`. It needs a network connection: Three.js and the
 MuJoCo bindings (`@mujoco/mujoco`, 11 MB of WebAssembly) come from jsDelivr.
 
+For a copy that runs without a server and without a network, for example as
+a screensaver, run `python3 scripts/build_offline.py`. It writes
+`Evolved Creatures offline.html`, a single 17 MB file with every dependency
+embedded.
+
 ## Files
 
 `index.html` holds the whole thing, no build step. `DESIGN.md` describes the
-palette.
+palette. `scripts/build_offline.py` makes the standalone copy.

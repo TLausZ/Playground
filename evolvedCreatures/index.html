@@ -97,7 +97,21 @@
   .legend i { display: inline-block; width: 14px; height: 2px; margin-right: 5px; vertical-align: middle; background: var(--c); }
   #f-read { margin-left: auto; font-family: var(--mono); color: var(--ink); }
   #race { list-style: none; margin: 0; padding: 0; font: 12px var(--mono); }
-  #race li { cursor: default; }
+  #race li { cursor: default; position: relative; }
+  .save { position: absolute; right: 0; top: 2px; visibility: hidden; padding: 0 6px; border: 1px solid var(--ink-2); border-radius: 3px; background: var(--surface); color: var(--ink); font: 12px var(--mono); cursor: pointer; }
+  #race li:hover .save, .save:focus-visible { visibility: visible; }
+  .save:hover { background: var(--ink); color: var(--surface); }
+  #zoo summary { cursor: pointer; font-weight: 600; }
+  #zoolist { list-style: none; margin: 8px 0 0; padding: 0; font: 12px var(--mono); }
+  #zoolist li { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 4px 0; border-top: 1px solid var(--rule); }
+  #zoolist li.shown b { color: var(--highlight); }
+  #zoolist b { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #zoolist small { color: var(--ink-2); font-size: 12px; }
+  #zoolist .acts { grid-column: 1 / -1; display: flex; gap: 10px; }
+  #zoolist input { font: inherit; width: 100%; }
+  .act { padding: 0; border: 0; background: none; color: var(--ink-2); font: 12px var(--mono); text-decoration: underline; cursor: pointer; }
+  .act:hover, .act:focus-visible { color: var(--ink); }
+  #zoo .btns { margin-top: 8px; }
   #race li { display: grid; grid-template-columns: 10px 1fr auto; gap: 0 8px; align-items: center; padding: 3px 0; }
   #race b { font-weight: 600; color: var(--ink); }
   #race small { font-size: 12px; color: var(--ink-2); }
@@ -158,6 +172,15 @@
   <section>
     <h2 data-help="The champion and its ghosts, with metres per 10 s and fitness. Fitness is the metres of the trial times the smallest cosine of the root limb\'s tilt: 1 if it stayed level, 0 if it flipped over.">On the floor</h2>
     <ul id="race"></ul>
+  </section>
+
+  <section>
+    <details id="zoo">
+      <summary>Saved <span id="zoocount"></span></summary>
+      <ul id="zoolist"></ul>
+      <p class="btns"><button id="export" class="btn" type="button">Export</button><button id="import" class="btn" type="button">Import</button><input id="importfile" type="file" accept=".json,application/json" hidden></p>
+      <p id="zoomsg" class="note"></p>
+    </details>
   </section>
 
   <section>
@@ -310,6 +333,34 @@ function mutate(G) {
 
 // Räumt nach Crossover und Grafting auf: nur von der Wurzel erreichbare Knoten bleiben,
 // höchstens MAX_NODES und MAX_CONNS, Verbindungen werden auf die neuen Indizes umgeschrieben.
+// Ein Genom aus fremder Quelle (Import-Datei) prüfen und als saubere Kopie zurückgeben, nur mit
+// den bekannten Feldern. Ungültig: null.
+function importGenome(g) {
+  const genes = (a, n) => Array.isArray(a) && a.length === n && a.every(x => typeof x === 'number' && x >= 0 && x <= 1);
+  if (!g || !genes(g.v, 1) || !Array.isArray(g.nodes) || g.nodes.length < 1 || g.nodes.length > 4) return null;
+  let total = 0;
+  const nodes = [];
+  for (const n of g.nodes) {
+    if (!n || !genes(n.v, 5) || !genes(n.w, NW) || ![0, 1, 2].includes(n.axis) || !Number.isInteger(n.recur) || n.recur < 1 || n.recur > 5 || !Array.isArray(n.conns)) return null;
+    const conns = [];
+    for (const c of n.conns) {
+      if (!c || !genes(c.v, 5) || !Number.isInteger(c.to) || c.to < 0 || c.to >= g.nodes.length
+          || typeof c.mirror !== 'boolean' || typeof c.anti !== 'boolean' || typeof c.terminal !== 'boolean') return null;
+      conns.push({ to: c.to, v: [...c.v], mirror: c.mirror, anti: c.anti, terminal: c.terminal });
+    }
+    total += conns.length;
+    nodes.push({ v: [...n.v], w: [...n.w], axis: n.axis, recur: n.recur, conns });
+  }
+  return total <= MAX_CONNS ? { v: [...g.v], nodes } : null;
+}
+
+// Eine Kreatur in den laufenden Lauf einsetzen: auf jeder Insel anstelle der letzten Kreatur der
+// Population. Sie wird in dieser Generation neu bewertet und muss sich gegen die anderen behaupten.
+// tidy kürzt sie auf die aktuellen Grenzen, falls sie unter anderen Einstellungen entstand.
+function seedGenome(g) {
+  for (const isl of islands) isl.pop[POP - 1] = { g: tidy(structuredClone(g)) };
+}
+
 function tidy(g) {
   const keep = [0];
   for (let i = 0; i < keep.length; i++) for (const c of g.nodes[keep[i]].conns) if (!keep.includes(c.to)) keep.push(c.to);
@@ -417,7 +468,7 @@ function limbXML(G, L, out, parent, pj = -1) {
 // Glieder kollidieren nur mit dem Boden (contype/conaffinity).
 // ponytail: keine Selbstkollision. Glieder können sich durchdringen; dafür gibt es keine
 // Explosionen bei überlappenden Geschwistern und keinen Quetsch-Exploit.
-function hatch(G) {
+function hatch(G, net = S.net) {
   const out = { joints: [], nodes: [] }, body = limbXML(G, grow(G), out, null), joints = out.joints;
   const xml = `<mujoco>
   <compiler angle="radian"/>
@@ -442,7 +493,7 @@ function hatch(G) {
   for (const j of joints) j.half = Array.from(model.geom_size.subarray(j.geom * 3, j.geom * 3 + 3));
   const J = joints.length;
   // x, h, u: letzte Eingänge, Neuronen und Steuersignale pro Gelenk, auch für die Anzeige.
-  const c = { model, data, joints, nodes: out.nodes, freq: lerp(0.5, 2.5, G.v[0]), z0: 0.02 - low, step: 0, limbs: model.ngeom - 1,
+  const c = { net, model, data, joints, nodes: out.nodes, freq: lerp(0.5, 2.5, G.v[0]), z0: 0.02 - low, step: 0, limbs: model.ngeom - 1,
     x: new Float64Array(J * NI), h: new Float64Array(J * NH), u: new Float64Array(J) };
   reset(c);
   return c;
@@ -469,7 +520,7 @@ function advance(c, n) {
       if (t < 0) { ctrl[i] = c.u[i] = 0; continue; }
       const osc = Math.sin(2 * Math.PI * (c.freq * t + j.phase));
       let u = j.amp * osc;
-      if (S.net) {
+      if (c.net) {
         const x = c.x, o = i * NI, gi = j.geom;
         // Bodenkontakt: tiefste Ecke des Quaders, 1 auf dem Boden, 0 ab 3 cm darüber.
         const low = gx[gi * 3 + 2] - (Math.abs(gm[gi * 9 + 6]) * j.half[0] + Math.abs(gm[gi * 9 + 7]) * j.half[1] + Math.abs(gm[gi * 9 + 8]) * j.half[2]);
@@ -629,13 +680,13 @@ let savedGeneration = generation;
 // Restart und Apply löschen den ganzen Fortschritt, darum zwei Klicks: der erste scharft den
 // Knopf für 3 s. Kein confirm(), ein Browser-Dialog würde einen Screensaver blockieren.
 let restarting = false;
-function twoClicks(button, action) {
+function twoClicks(button, action, ask = 'Erase progress?') {
   const label = button.textContent;
   let disarm = 0;
   button.addEventListener('click', () => {
     if (!button.classList.contains('armed')) {
       button.classList.add('armed');
-      button.textContent = 'Erase progress?';
+      button.textContent = ask;
       disarm = setTimeout(() => { button.classList.remove('armed'); button.textContent = label; }, 3000);
       return;
     }
@@ -731,12 +782,13 @@ const material = (node, level) => materials[node + '/' + level] ??= new THREE.Me
 });
 
 let race = [], traces = [];
-let hovered = null;   // level der Kreatur, über deren Namen in «On the floor» die Maus steht
+let hovered = null;   // Index der Kreatur im Rennen, über deren Namen in «On the floor» die Maus steht
+let shownSaved = null; // gespeicherte Kreatur, die im Rennen mitläuft («show»)
 const edgeMaterial = new THREE.LineBasicMaterial({ color: token('--highlight'), depthTest: false, transparent: true });
 const HISTORY = 180;   // Frames, etwa 3 s
 
-function spawn(info, level) {
-  const c = hatch(info.g), group = new THREE.Group(), { model } = c;
+function spawn(info, level, index) {
+  const c = hatch(info.g, info.net ?? S.net), group = new THREE.Group(), { model } = c;
   group.rotation.z = -(info.heading ?? 0);        // Laufrichtung auf +x drehen
   const meshes = c.nodes.map((node, i) => {
     const [a, b, d] = model.geom_size.subarray((i + 1) * 3, (i + 1) * 3 + 3);
@@ -745,7 +797,7 @@ function spawn(info, level) {
     mesh.castShadow = level === 0;
     // Umriss für das Hervorheben: Kanten des Quaders, durch alles hindurch sichtbar.
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), edgeMaterial);
-    edges.visible = level === hovered;
+    edges.visible = index === hovered;
     edges.renderOrder = 10;
     mesh.add(edges);
     group.add(mesh);
@@ -754,14 +806,15 @@ function spawn(info, level) {
   scene.add(group);
   const tag = document.createElement('div');
   tag.className = level ? 'tag ghost' : 'tag';
-  tag.textContent = nameOf(info.g);
+  // Eine Zeile: «Nuclear Kiwi: gen 25», bei gespeicherten «: saved», bei zufälligen nur der Name.
+  tag.textContent = (info.name ?? nameOf(info.g)) + (info.saved ? ': saved' : info.generation === undefined ? '' : ': gen ' + (info.generation + 1));
   view.append(tag);
-  return { info, level, c, group, meshes, tag };
+  return { info, level, index, c, group, meshes, tag };
 }
 
-function highlight(level) {
-  hovered = level;
-  for (const r of race) for (const m of r.meshes) m.children[0].visible = r.level === level;
+function highlight(index) {
+  hovered = index;
+  for (const r of race) for (const m of r.meshes) m.children[0].visible = r.index === index;
 }
 
 function startRace() {
@@ -773,7 +826,11 @@ function startRace() {
   }
   const lead = champion ?? { g: islands[0].pop[0].g };
   const old = ghosts.filter(g => g.generation !== lead.generation).reverse();   // neuester zuerst
-  race = [lead, ...old].map(spawn);
+  // Eine gespeicherte Kreatur läuft mit dem Aussehen des jüngsten Ghosts mit, mit ihren eigenen
+  // Einstellungen fürs Netz.
+  const saved = shownSaved ? [{ g: shownSaved.genome, fit: shownSaved.fitness, dist: shownSaved.metres, heading: shownSaved.heading,
+    name: shownSaved.name, net: shownSaved.settings?.net ?? S.net, saved: true }] : [];
+  race = [lead, ...old, ...saved].map((info, i) => spawn(info, info.saved ? 1 : Math.min(i, 3), i));
   traces = race[0].c.joints.map(() => []);
   drawGenotype(lead.g, race[0].c);
   buildNets();
@@ -781,11 +838,16 @@ function startRace() {
     const li = document.createElement('li');
     // Zeile 1: Name und Meter pro 10 s. Zeile 2: Generation und Fitness. Ghost oder Champion zeigt das Quadrat.
     li.innerHTML = `<i style="--o: ${ALPHA[r.level]}"></i><b></b><span></span><small></small><small></small>`;
-    li.children[1].textContent = nameOf(r.info.g);
+    li.children[1].textContent = r.info.name ?? nameOf(r.info.g);
     li.children[2].textContent = r.info.dist === undefined ? '' : per10(r.info.dist) + ' m';
-    li.children[3].textContent = r.info.generation === undefined ? 'random' : 'gen ' + (r.info.generation + 1);
+    li.children[3].textContent = r.info.saved ? 'saved' : r.info.generation === undefined ? 'random' : 'gen ' + (r.info.generation + 1);
     li.children[4].textContent = r.info.fit === undefined ? '' : 'fitness ' + r.info.fit.toFixed(2);
-    li.addEventListener('mouseenter', () => highlight(r.level));
+    if (!r.info.saved) {
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: 'save', textContent: 'save' });
+      b.addEventListener('click', () => saveCreature(r.info, b));
+      li.append(b);
+    }
+    li.addEventListener('mouseenter', () => highlight(r.index));
     li.addEventListener('mouseleave', () => highlight(null));
     return li;
   }));
@@ -796,6 +858,83 @@ function com(r) {
   const h = r.info.heading ?? 0, p = r.c.data.subtree_com;
   return [Math.cos(h) * p[3] + Math.sin(h) * p[4], -Math.sin(h) * p[3] + Math.cos(h) * p[4], p[5]];
 }
+
+// ---- Gespeicherte Kreaturen. Eigener Schlüssel, unabhängig vom Lauf: Restart und Apply löschen
+// sie nicht. Der Name wird mitgespeichert, damit er auch bei geänderten Wortlisten gleich bleibt.
+const ZOO = 'evolvedCreatures.zoo';
+let zoo = [];
+try { zoo = (JSON.parse(localStorage.getItem(ZOO)) ?? []).filter(e => e && importGenome(e.genome)); } catch (e) { /* leer */ }
+const storeZoo = () => { try { localStorage.setItem(ZOO, JSON.stringify(zoo)); } catch (e) { $('zoomsg').textContent = 'Could not store, the browser storage is full or blocked.'; } };
+const sameGenome = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function entryFor(info) {
+  return { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: info.name ?? nameOf(info.g), savedAt: new Date().toISOString().slice(0, 10),
+    genome: info.g, fitness: info.fit, metres: info.dist, heading: info.heading ?? 0, generation: info.generation, settings: S };
+}
+function saveCreature(info, button) {
+  if (!zoo.some(e => sameGenome(e.genome, info.g))) { zoo.unshift(entryFor(info)); storeZoo(); drawZoo(); }
+  button.textContent = 'saved';
+}
+function drawZoo() {
+  $('zoocount').textContent = zoo.length ? `(${zoo.length})` : '';
+  $('zoolist').replaceChildren(...zoo.map(e => {
+    const li = document.createElement('li');
+    if (shownSaved?.id === e.id) li.className = 'shown';
+    li.innerHTML = '<b></b><small></small><span class="acts"></span>';
+    li.children[0].textContent = e.name;
+    li.children[0].title = e.name;
+    li.children[1].textContent = (typeof e.fitness === 'number' ? 'fitness ' + e.fitness.toFixed(2) + ', ' : '') + (e.savedAt ?? '');
+    const act = (label, fn) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: 'act', textContent: label });
+      b.addEventListener('click', fn);
+      li.children[2].append(b);
+      return b;
+    };
+    act(shownSaved?.id === e.id ? 'hide' : 'show', () => { shownSaved = shownSaved?.id === e.id ? null : e; startRace(); drawZoo(); });
+    act('seed', ev => { seedGenome(e.genome); ev.currentTarget.textContent = 'seeded'; });
+    act('rename', () => {
+      const input = Object.assign(document.createElement('input'), { value: e.name, maxLength: 40 });
+      li.children[0].replaceWith(input);
+      input.focus(); input.select();
+      const done = keep => { if (keep && input.value.trim()) { e.name = input.value.trim(); storeZoo(); if (shownSaved?.id === e.id) startRace(); } drawZoo(); };
+      input.addEventListener('keydown', k => { if (k.key === 'Enter') done(true); if (k.key === 'Escape') done(false); });
+      input.addEventListener('blur', () => done(true));
+    });
+    twoClicks(act('delete', () => {}), () => {
+      zoo = zoo.filter(x => x.id !== e.id); storeZoo();
+      if (shownSaved?.id === e.id) { shownSaved = null; startRace(); }
+      drawZoo();
+    }, 'delete?');
+    return li;
+  }));
+}
+$('export').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({ format: 'evolvedCreatures', version: 1, creatures: zoo }, null, 1)], { type: 'application/json' });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `Evolved Creatures ${new Date().toISOString().slice(0, 10)}.json` });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$('import').addEventListener('click', () => $('importfile').click());
+$('importfile').addEventListener('change', async ev => {
+  const file = ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  let added = 0, skipped = 0;
+  try {
+    const data = JSON.parse(await file.text());
+    for (const e of Array.isArray(data?.creatures) ? data.creatures : []) {
+      const genome = importGenome(e?.genome);
+      if (!genome || zoo.some(x => sameGenome(x.genome, genome))) { skipped++; continue; }
+      const num = v => typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+      zoo.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: (typeof e.name === 'string' && e.name.trim().slice(0, 40)) || nameOf(genome),
+        savedAt: typeof e.savedAt === 'string' ? e.savedAt.slice(0, 10) : '', genome, fitness: num(e.fitness), metres: num(e.metres), heading: num(e.heading) ?? 0,
+        generation: num(e.generation), settings: cleanSettings(e.settings ?? {}) });
+      added++;
+    }
+    $('zoomsg').textContent = `Imported ${added}` + (skipped ? `, skipped ${skipped}.` : '.');
+  } catch (err) { $('zoomsg').textContent = 'Not a creature file.'; }
+  storeZoo(); drawZoo();
+});
+drawZoo();
 
 // ---- Dashboard
 // Einstellungen: ein Regler pro Eintrag in SPEC. Geändert wird erst mit «Apply».

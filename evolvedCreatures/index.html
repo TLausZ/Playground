@@ -38,6 +38,8 @@
   #ptoggle:hover, #ntoggle:hover { background: var(--ink); color: var(--surface); }
   #ptoggle:focus-visible, #ntoggle:focus-visible { outline: 2px solid var(--best); outline-offset: 2px; }
   #ntoggle { right: auto; left: 12px; }
+  #viewhelp { position: absolute; left: 12px; bottom: 12px; z-index: 2; }
+  #viewhelp .help { width: 29px; height: 29px; margin: 0; border-radius: 4px; background: var(--surface); color: var(--ink); font: 15px/27px system-ui, sans-serif; }
   #panel[hidden], #netpanel[hidden], #ntoggle[hidden] { display: none; }
   #settings { margin-top: 12px; }
   #settings summary { cursor: pointer; font-weight: 600; }
@@ -75,7 +77,7 @@
   #netpanel section:first-of-type { margin-top: 12px; }
   .chip { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; vertical-align: -1px; }
   .net text { font: 12px var(--mono); fill: var(--ink-2); }
-  #netoff { margin-top: 12px !important; }
+
   :is(#panel, #netpanel) h1 { margin: 0; font-size: 16px; font-weight: 650; }
   :is(#panel, #netpanel) header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
   .btn { padding: 4px 10px; border: 1px solid var(--ink-2); border-radius: 4px; background: none; color: var(--ink); font: inherit; cursor: pointer; }
@@ -126,9 +128,8 @@
 <aside id="netpanel" aria-label="Neural network">
   <header><h1 data-help="Each limb type has its own small network, and every limb of that type runs a copy. Circles show the live values of the first such limb of the champion. Inputs on the left: its own joint angle, the angle of its parent joint, ground contact, the tilt of the body, the rhythm and a constant bias. Then three neurons, each with a loop to itself, and the target angle on the right. Lines are weights, dark for positive, dashed red for negative, thicker for stronger. The grey dashed line is the rhythm passed straight to the target.">Network</h1></header>
   <div id="nets"></div>
-  <p id="netoff" hidden>The network is off. Turn it on under Settings.</p>
 </aside>
-<main id="view"><button id="ntoggle" type="button" title="Show or hide the network" aria-controls="netpanel" aria-expanded="true">&lsaquo;</button><button id="ptoggle" type="button" title="Show or hide the dashboard" aria-controls="panel" aria-expanded="true">&rsaquo;</button></main>
+<main id="view"><span id="viewhelp" data-help="Drag to orbit the camera, scroll to zoom. Keys: A and D orbit, W and S tilt, R resets the view, H shows or hides the panels, Space pauses."></span><button id="ntoggle" type="button" title="Show or hide the network" aria-controls="netpanel" aria-expanded="true">&lsaquo;</button><button id="ptoggle" type="button" title="Show or hide the dashboard" aria-controls="panel" aria-expanded="true">&rsaquo;</button></main>
 <aside id="panel" aria-label="Simulation dashboard">
   <header><h1>Evolved Creatures</h1><span class="btns"><button id="pause" class="btn" type="button" aria-pressed="false">Pause</button><button id="restart" class="btn" type="button">Restart</button></span></header>
   <p id="statusline"><span id="status">loading MuJoCo (11 MB) ...</span></p>
@@ -657,6 +658,7 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(token('--horizon'), 14, 55);
 const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
 camera.up.set(0, 0, 1);
+const CAMERA0 = new THREE.Vector3(1.2, -5.2, 1.2);   // Startversatz der Kamera zum Champion, Taste R
 camera.position.set(1.2, -5.2, 1.6);
 
 // Maus: ziehen dreht um den Champion, Rad zoomt. Das Ziel folgt dem Champion, darum kein Pan.
@@ -817,6 +819,7 @@ function helpButton(o) {
   return b;
 }
 for (const h of document.querySelectorAll(':is(#panel, #netpanel) [data-help]')) h.append(helpButton({ label: h.textContent, help: h.dataset.help }));
+$('viewhelp').append(helpButton({ label: 'Controls', help: $('viewhelp').dataset.help }));
 $('statusline').append(helpButton({ label: 'Islands', get help() {
   return `${ISLANDS} independent populations of ${POP} creatures take turns, one generation each. The best ${KEEP} of each survive. `
     + `The numbers are the best fitness each island has reached; the champion comes from the best one. Islands restarted so far: ${reseeds}.`;
@@ -911,7 +914,8 @@ function setNetPanel(open) {
 }
 $('ntoggle').addEventListener('click', () => setNetPanel($('netpanel').hidden));
 try { if (localStorage.getItem(NETPANEL) === 'closed') setNetPanel(false); } catch (e) { /* bleibt offen */ }
-$('netoff').hidden = S.net;
+// Ohne Netz gibt es links nichts zu zeigen: Panel und Knopf verschwinden, der gemerkte Zustand bleibt.
+if (!S.net) $('netpanel').hidden = $('ntoggle').hidden = true;
 try { if (localStorage.getItem(PANEL) === 'closed') setPanel(false); } catch (e) { /* bleibt offen */ }
 
 // Jede Kreatur bekommt einen Namen aus ihrem Genom (Adjektiv plus Tier, wie Ubuntu-Versionen).
@@ -1077,6 +1081,41 @@ function drawTiles() {
     : `best per island: ${islands.map(i => i.top ? i.top.fit.toFixed(2) : 'new').join(', ')}`;
 }
 
+// ---- Tastatur, nach dem Muster des Bitcoin-Visualizers: gehaltene Tasten wirken pro Frame,
+// damit die Bewegung flüssig ist. A/D drehen um den Champion, W/S neigen, R setzt die Ansicht
+// zurück, H klappt die Panels, Leertaste pausiert. Nicht in Feldern und auf Knöpfen, sonst
+// löste die Leertaste dort zusätzlich einen Klick aus.
+const held = new Set(), tapped = new Set(), orbit = new THREE.Spherical();   // tapped: kurz gedrückt, wirkt einmal
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || /^(input|textarea|select|button|summary)$/i.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  if ('wasd'.includes(k) && k.length === 1) { held.add(k); tapped.add(k); return; }
+  if (k === 'r') { camera.position.copy(focus).add(CAMERA0); return; }
+  if (k === 'h') {
+    const open = $('panel').hidden && (!S.net || $('netpanel').hidden);
+    setPanel(open);
+    if (S.net) setNetPanel(open);
+    return;
+  }
+  if (k === ' ') { e.preventDefault(); $('pause').click(); }
+});
+addEventListener('keyup', e => held.delete(e.key.toLowerCase()));
+addEventListener('blur', () => held.clear());   // Fensterwechsel: sonst bliebe eine Taste hängen
+function steerCamera() {
+  if (!held.size && !tapped.size) return;
+  const on = k => held.has(k) || tapped.has(k);
+  tapped.clear();
+  // Spherical rechnet mit y oben, die Szene mit z oben: hin (x, z, -y), zurück (x, -z, y).
+  v3.copy(camera.position).sub(focus);
+  orbit.setFromVector3(v3.set(v3.x, v3.z, -v3.y));
+  if (on('a')) orbit.theta -= 0.03;
+  if (on('d')) orbit.theta += 0.03;
+  if (on('w')) orbit.phi = Math.max(0.15, orbit.phi - 0.02);
+  if (on('s')) orbit.phi = Math.min(controls.maxPolarAngle, orbit.phi + 0.02);
+  v3.setFromSpherical(orbit);
+  camera.position.copy(focus).add(v3.set(v3.x, -v3.z, v3.y));
+}
+
 // ---- Hauptschleife
 startRace(); drawTiles(); drawFitness();
 let last = performance.now(), rateAt = last, rateGen = generation;
@@ -1121,6 +1160,7 @@ function frame(now) {
   v3.set(x, y, 0.4);
   if (restarted) focus.copy(v3); else focus.lerp(v3, 0.15);   // Champion in der Bildmitte; beim Neustart springen statt zurückfliegen
   camera.position.add(focus);
+  steerCamera();
   controls.target.copy(focus);
   controls.update();
   sky.position.copy(camera.position);

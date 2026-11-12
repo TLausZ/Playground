@@ -271,7 +271,8 @@ function cleanSettings(raw) {
 }
 const S = cleanSettings(typeof SETTINGS_RAW === 'undefined' ? {} : SETTINGS_RAW);
 const DT = 0.005;      // Timestep in s
-const SETTLE = 2;      // s ohne Wertung, damit Umfallen keine Strecke zählt
+const SETTLE = 2;      // s ohne Wertung, damit Umfallen keine Strecke zählt. Bewegen darf sich die
+                       // Kreatur schon: wer in dieser Zeit Schwung holt, nimmt ihn in die Messung mit.
 const TRIAL = S.trial; // s gewertete Strecke
 const N0 = Math.round(SETTLE / DT), N = N0 + Math.round(TRIAL / DT);
 const POP = S.pop, KEEP = S.keep, MUTATIONS = S.mutations, SIGMA = S.sigma;
@@ -522,7 +523,6 @@ function advance(c, n) {
     const t = (c.step - N0) * DT;
     for (let i = 0; i < J; i++) {
       const j = c.joints[i];
-      if (t < 0) { ctrl[i] = c.u[i] = 0; continue; }
       const osc = Math.sin(2 * Math.PI * (c.freq * t + j.phase));
       let u = j.amp * osc;
       c.rhySum += Math.abs(u);
@@ -706,7 +706,7 @@ try { window.history.replaceState(null, '', location.pathname + settingsQuery(S)
 
 // Zustand überlebt einen Neustart. ?reset in der URL beginnt von vorn. Ein Lauf gilt nur mit
 // den Einstellungen, mit denen er entstand; Läufe von vor den Einstellungen haben die Standardwerte.
-const STORE = 'evolvedCreatures.v5';   // stats.html liest denselben Schlüssel
+const STORE = 'evolvedCreatures.v6';   // stats.html liest denselben Schlüssel
 let startedAt = new Date().toISOString();
 try {
   if (resetRequested) localStorage.removeItem(STORE);

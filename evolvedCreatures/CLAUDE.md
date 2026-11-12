@@ -12,7 +12,7 @@ Läuft auch per `file://` (Doppelklick auf `index.html`): Das Modulskript steht 
 
 ### Statistik
 
-`stats.html` ist eine zweite Seite, bewusst getrennt von `index.html`: Sie braucht die ganze Breite und hat keine Abhängigkeiten. Die Kachel «history» im Dashboard verlinkt sie in einem neuen Tab. Sie liest denselben Speicherstand (`evolvedCreatures.v5`) und zeichnet neu, sobald die Simulation in einem anderen Tab eine Generation speichert (`storage`-Ereignis, höchstens alle 2 s). Unter `localhost` und in Chrome unter `file://` sehen beide Seiten denselben Speicher, auch die Offline-Datei zusammen mit `stats.html` (geprüft headless). Safari unter `file://` ist nicht geprüft.
+`stats.html` ist eine zweite Seite, bewusst getrennt von `index.html`: Sie braucht die ganze Breite und hat keine Abhängigkeiten. Die Kachel «history» im Dashboard verlinkt sie in einem neuen Tab. Sie liest denselben Speicherstand (`evolvedCreatures.v6`) und zeichnet neu, sobald die Simulation in einem anderen Tab eine Generation speichert (`storage`-Ereignis, höchstens alle 2 s). Unter `localhost` und in Chrome unter `file://` sehen beide Seiten denselben Speicher, auch die Offline-Datei zusammen mit `stats.html` (geprüft headless). Safari unter `file://` ist nicht geprüft.
 
 Der Kern schreibt dafür pro Generation eine Zeile in `history` mit den Spalten `COLUMNS` (beste und mittlere Fitness, Meter, Glieder, Gelenke, Gliedsorten, Netzanteil und Insel des Champions, Dauer der Generation in ms) und danach die beste Fitness jeder Insel. Ältere Läufe haben nur die ersten beiden Spalten. Dazu kommt `events`: neuer Champion (mit Name und Genom), Insel-Neustart, Ghost, seed. Der Netzanteil ist der mittlere Betrag des Netzausgangs durch den mittleren Betrag des Rhythmus, gezählt in `advance`.
 
@@ -50,14 +50,14 @@ Kreaturen lassen sich speichern: Hover über eine Zeile in «On the floor» zeig
 
 Jede Kreatur hat einen Namen im Muster «Adjektiv Tier» (`nameOf`), berechnet als Hash über ihr Genom. Er steht als Schildchen über der Kreatur, auf einer Zeile mit der Generation («Nuclear Kiwi: gen 25»), und in der Liste der Kreaturen. Die Schildchen weichen sich pro Frame aus: wer ein gesetztes überdeckt, rutscht nach oben, der Champion zuerst. Gespeichert wird er nicht.
 
-Nach jeder Generation gehen Generationszähler und Champion in `localStorage` (Schlüssel `evolvedCreatures.v4`): die Inseln mit ihren Populationen, dazu `ghosts` und `history`. `?reset` in der URL löscht den Stand und verschwindet danach aus der Adresszeile; ebenso löscht der Knopf «Restart» im Dashboard. Der Knopf braucht zwei Klicks innert 3 Sekunden, weil er den ganzen Fortschritt löscht; ein Browser-Dialog (`confirm`) kommt dafür nicht in Frage, er würde einen Screensaver blockieren.
+Nach jeder Generation gehen Generationszähler und Champion in `localStorage` (Schlüssel `evolvedCreatures.v6`): die Inseln mit ihren Populationen, dazu `ghosts` und `history`. `?reset` in der URL löscht den Stand und verschwindet danach aus der Adresszeile; ebenso löscht der Knopf «Restart» im Dashboard. Der Knopf braucht zwei Klicks innert 3 Sekunden, weil er den ganzen Fortschritt löscht; ein Browser-Dialog (`confirm`) kommt dafür nicht in Frage, er würde einen Screensaver blockieren.
 
 ## Regeln
 
 - `<compiler angle="radian"/>` muss im MJCF bleiben. Ohne die Zeile liest MuJoCo Gelenkbereiche in Grad, die Gelenke sind dann praktisch starr und jede Fitness ist 0.
 - Kindglieder setzen an der Oberfläche an, nicht im Inneren des Elternglieds. Vorher lag der Ansatzpunkt auf der Mittelachse, und die Kreaturen waren Knäuel aus ineinander steckenden Quadern.
 - Glieder kollidieren nur mit dem Boden (`contype`/`conaffinity`), nicht untereinander. Geschwisterglieder sitzen oft am selben Punkt und überlappen; mit Selbstkollision explodiert die Simulation. Der Simsulator beschreibt zudem einen Exploit, bei dem Kreaturen ihre Glieder gegeneinander quetschen und davon ins Drehen kommen.
-- Die Settling-Phase nicht streichen. Ohne sie gewinnen hohe Kreaturen, die umfallen.
+- Die Settling-Phase nicht streichen. Ohne sie gewinnen hohe Kreaturen, die umfallen. Bewegen dürfen sich die Kreaturen in dieser Zeit schon (seit dem 12. November 2026, auf Wunsch von TLausZ): Rhythmus und Netz laufen ab Sekunde 0, gemessen wird ab Sekunde 2. Wer Schwung holt, nimmt ihn mit, wie ein Grashüpfer; Umfallen allein bringt weiterhin nichts.
 - Den Faktor `upright` nicht streichen. Ohne ihn gewinnen Kreaturen, die rollen oder purzeln, weil das mit Quadern die billigste Fortbewegung ist.
 - Ändert sich die Fitnessfunktion oder das Genomformat, die Versionsnummer im Speicherschlüssel erhöhen. Sonst mischt sich ein alter Stand mit nicht vergleichbaren Fitnesswerten in die neue Population.
 - Die Speicherung steht ausserhalb des `<core>`-Blocks und bleibt dort.

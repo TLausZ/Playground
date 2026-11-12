@@ -38,6 +38,10 @@ the genotype graph of the champion, and the target and actual angle of every
 joint.
 
 Progress is kept in `localStorage`, so evolution continues where it stopped.
+Hover a name in the list to save that creature. Saved creatures can be shown
+in the race, seeded into the running evolution, renamed, deleted, and exported
+or imported as a JSON file.
+
 Pause stops evolution and replay. Press Restart twice, or add `?reset` to the
 URL, to start over.
 

@@ -10,6 +10,14 @@ Das Modulskript hat zwei Teile. Zwischen den Markern `//<core>` und `//</core>` 
 
 Läuft auch per `file://` (Doppelklick auf `index.html`): Das Modulskript steht inline, und alle Imports samt WASM kommen per HTTPS ab jsDelivr. Der Speicherstand unter `file://` ist ein anderer als unter `localhost`. Claudes Chrome-Erweiterung kann `file://`-Seiten nicht ansteuern; für Tests durch Claude braucht es darum den Python-HTTP-Server. `preview.webp` und die Kacheln auf der Landingpage fehlen noch; damit warten, bis das Projekt fertig ist.
 
+### Statistik
+
+`stats.html` ist eine zweite Seite, bewusst getrennt von `index.html`: Sie braucht die ganze Breite und hat keine Abhängigkeiten. Die Kachel «history» im Dashboard verlinkt sie in einem neuen Tab. Sie liest denselben Speicherstand (`evolvedCreatures.v5`) und zeichnet neu, sobald die Simulation in einem anderen Tab eine Generation speichert (`storage`-Ereignis, höchstens alle 2 s). Unter `localhost` und in Chrome unter `file://` sehen beide Seiten denselben Speicher, auch die Offline-Datei zusammen mit `stats.html` (geprüft headless). Safari unter `file://` ist nicht geprüft.
+
+Der Kern schreibt dafür pro Generation eine Zeile in `history` mit den Spalten `COLUMNS` (beste und mittlere Fitness, Meter, Glieder, Gelenke, Gliedsorten, Netzanteil und Insel des Champions, Dauer der Generation in ms) und danach die beste Fitness jeder Insel. Ältere Läufe haben nur die ersten beiden Spalten. Dazu kommt `events`: neuer Champion (mit Name und Genom), Insel-Neustart, Ghost, seed. Der Netzanteil ist der mittlere Betrag des Netzausgangs durch den mittleren Betrag des Rhythmus, gezählt in `advance`.
+
+Die Seite zeigt Kacheln, Fitness mit Ereignispunkten, das Champion-Band (ein Abschnitt pro Champion, so breit wie er vorn lag, Farbe nach Insel) mit Steckbrief und Genotyp, die Inseln, den Körperbau und den Netzanteil als kleine Vielfache, das Tempo und den Vergleich mit geladenen Läufen. «Export run» speichert den Lauf als `Evolved Creatures run <Datum>.json`, «Compare runs» lädt bis zu vier solche Dateien; sie gelten als fremde Eingabe, übernommen werden nur Zahlenreihen.
+
 ### Offline-Fassung
 
 Ziel ist ein Screensaver, der ohne Server und ohne Internet läuft. `python3 scripts/build_offline.py` erzeugt dafür `Evolved Creatures offline.html` (17 MB): `index.html` mit Three.js, `OrbitControls`, `mujoco.js` und dem WASM als Base64 eingebettet. Ein Startskript macht aus den Modulen Blob-URLs, trägt sie als Importmap ein und legt das WASM in `window.MUJOCO_WASM`. Die Versionen liest das Skript aus der Importmap von `index.html`, die Downloads liegen in `scripts/.cache`. Offline-Datei und Cache stehen in `.gitignore`.
@@ -89,4 +97,6 @@ Nach jeder Generation gehen Generationszähler und Champion in `localStorage` (S
 - Eine Import-Datei ist fremde Eingabe. Genome gehen durch `importGenome` (Kern): höchstens 4 Gliedsorten, Gene als Zahlen in [0,1], `w` mit `NW` Gewichten, Verbindungen nur auf vorhandene Gliedsorten, höchstens `MAX_CONNS`, und zurück kommt eine neue Kopie nur mit den bekannten Feldern. Namen werden auf 40 Zeichen gekürzt und nur per `textContent` gezeigt, Einstellungen gehen durch `cleanSettings`. Doppelte Genome werden übersprungen.
 - `hatch(G, net)`: Jede gebaute Kreatur merkt sich in `c.net`, ob sie ihr Netz benutzt. Die Bewertung nimmt `S.net`, «show» die Einstellung aus dem Eintrag.
 - Hervorheben läuft über den Index im Rennen (`r.index`), nicht über `level`. Eine gezeigte gespeicherte Kreatur teilt ihr Aussehen (level 1) mit dem jüngsten Ghost.
+- `stats.html` kennt den Speicherschlüssel und `COLUMNS` als Kopie. Ändert sich eines davon in `index.html`, dort nachziehen.
+- Diagramme in `stats.html` folgen dem Dataviz-Skill: eine y-Achse, Legende ab zwei Reihen, Fadenkreuz mit Tooltip, mehr Punkte als Pixel pro Spalte zusammengefasst (Bestwerte als Maximum).
 - `#helpPop` liegt direkt in `body`, nicht in einem Panel. In einem eingeklappten Panel liesse es sich nicht zeigen. Ist links kein Platz, erscheint es rechts vom Fragezeichen.

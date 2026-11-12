@@ -54,6 +54,14 @@ bar, so a link such as `?islands=1&pop=60` reproduces a setup.
 Inspired by the breveCreatures screensaver and by "The Simsulator" (Finn and
 Bräunl, ISAL 2024), which rebuilt Sims' model in Unity.
 
+## Statistics
+
+`stats.html` charts the run that is going on in the other tab: fitness with
+every new champion, island restart and ghost, a band of all champions with their
+genotype, the islands, the body of the champion, how much its networks change
+the rhythm, and the pace. Runs can be exported and compared. It opens from the
+history tile in the panel.
+
 ## Running it
 
 Double-click `index.html`. It needs a network connection: Three.js and the
@@ -66,5 +74,5 @@ embedded.
 
 ## Files
 
-`index.html` holds the whole thing, no build step. `DESIGN.md` describes the
+`index.html` holds the simulation, `stats.html` the statistics, no build step. `DESIGN.md` describes the
 palette. `scripts/build_offline.py` makes the standalone copy.

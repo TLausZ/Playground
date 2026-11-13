@@ -126,8 +126,9 @@ scene.add(sky);
 scene.add(new THREE.HemisphereLight(0xffffff, token('--floor-dark'), 1.5));
 const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 1024);
-Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 4, bottom: -4, near: 1, far: 40 });
+sun.shadow.mapSize.set(1024, 4096);
+// Mit up = +x liegt «oben/unten» der Schattenkamera längs der Bahn, «links/rechts» quer dazu.
+Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 28, bottom: -28, near: 1, far: 40 });
 sun.shadow.bias = -0.0005;
 sun.position.set(FINISH / 2 - 6, -8, 14);
 sun.target.position.set(FINISH / 2, 0, 0);

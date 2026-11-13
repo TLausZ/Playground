@@ -38,7 +38,7 @@ Die Seite zeigt Kacheln, Fitness mit Ereignispunkten, bei einem Lauf auf dem Par
 
 ### Lange Läufe ohne Browser
 
-`scripts/night_run.mjs` rechnet dieselbe Evolution headless in Node: Es schneidet den `<core>`-Block aus `index.html`, lädt MuJoCo einmal nach `scripts/.cache/mujoco-node` und schreibt alle 1000 Generationen und am Ende eine Datei im Format von «Export run» nach `runs/` (in `.gitignore`). Aufruf: `node scripts/night_run.mjs 8h --runs 4 --name tuned mutations=3 islands=4`. Einstellungen wie in der URL, `--dir` für einen anderen Ordner. Auf dem Mac hält es das System mit `caffeinate -i` wach, solange es läuft; der Bildschirm darf ausgehen. Im Browser läuft eine Seite dagegen nur, solange ihr Tab sichtbar ist.
+`scripts/night_run.mjs` rechnet dieselbe Evolution headless in Node: Es schneidet den `<core>`-Block aus `index.html`, lädt MuJoCo einmal nach `scripts/.cache/mujoco-node` und schreibt alle 1000 Generationen, alle 10 Minuten und am Ende eine Datei (mit den Endpunkten `ends`) im Format von «Export run» nach `runs/` (in `.gitignore`). Aufruf: `node scripts/night_run.mjs 8h --runs 4 --name tuned mutations=3 islands=4`. Einstellungen wie in der URL, `--dir` für einen anderen Ordner. Auf dem Mac hält es das System mit `caffeinate -i` wach, solange es läuft; der Bildschirm darf ausgehen. Im Browser läuft eine Seite dagegen nur, solange ihr Tab sichtbar ist.
 
 ### Offline-Fassung
 

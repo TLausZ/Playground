@@ -170,7 +170,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const STORE = 'evolvedCreatures.v9';                       // derselbe Schlüssel wie in index.html
+const STORE = 'evolvedCreatures.v10';                       // derselbe Schlüssel wie in index.html
 const COLS = ['best', 'mean', 'metres', 'limbs', 'joints', 'types', 'net', 'island', 'ms'];
 const ISLAND_COLORS = ['--node-0', '--node-1', '--node-2', '--node-3', '--best', '--mean'];
 const RUN_COLORS = ['--best', '--node-0', '--node-1', '--node-2', '--node-3'];
@@ -186,7 +186,7 @@ let run = null, others = [], selected = null;
 // { verts } ein konvexer Körper (MuJoCo-Mesh, in Three.js ConvexGeometry). Jedes Teil hat verts.
 const COURSE = (() => {
   const W = 3, GAP = 4, LEAD = 3;   // halbe Bahnbreite, freie Bahn zwischen Hindernissen, Anlauf und Auslauf
-  const LAP = 1;   // so weit reichen Treppen über die Bahnmitte: wer geradeaus läuft, trifft Stufen, nicht die Naht zum Block
+  const LAP = 0.5;   // so weit reichen Treppen über die Bahnmitte: wer genau geradeaus läuft, trifft Stufen, nicht die Naht zum Block
   const boxVerts = ([x0, x1, y0, y1, z0, z1]) => [[x0, y0, z0], [x1, y0, z0], [x0, y1, z0], [x1, y1, z0], [x0, y0, z1], [x1, y0, z1], [x0, y1, z1], [x1, y1, z1]];
   const box = (...b) => ({ box: b, verts: boxVerts(b) });
   const prism = profile => ({ verts: profile.flatMap(([x, z]) => [[x, -W, z], [x, W, z]]) });   // Profil in x-z über die ganze Breite
@@ -201,7 +201,7 @@ const COURSE = (() => {
     // 2. Zwei tiefe Leisten zum Überspringen, 10 cm hoch, 1 m auseinander. Massiv, sonst kriechen kleine Kreaturen darunter durch.
     { name: 'Bars', len: 1.2, build: x => [0.1, 1.1].map(c => prism([[x + c - 0.1, 0], [x + c, 0.1], [x + c + 0.1, 0]])) },
     // 3. Zwei Treppen, erst links, dann rechts, 2 m auseinander: je 3 Stufen à 25 cm und 5 cm hinauf, 50 cm oben,
-    //    3 hinunter. Jede reicht 1 m über die Mitte. Daneben ein Block gleicher Höhe (15 cm) mit senkrechter Wand.
+    //    3 hinunter. Jede reicht 50 cm über die Mitte. Daneben ein Block gleicher Höhe (15 cm) mit senkrechter Wand.
     { name: 'Stairs', len: 6, build: x0 => [0, 1].flatMap(k => {
       const x = x0 + k * 4, [sy0, sy1] = k % 2 ? [-W, LAP] : [-LAP, W], [by0, by1] = k % 2 ? [LAP, W] : [-W, -LAP];
       return [...stairs(x, 3, 0.25, 0.05, sy0, sy1, false), box(x + 0.75, x + 1.25, sy0, sy1, 0, 0.15),
@@ -216,7 +216,7 @@ const COURSE = (() => {
     //    hinauf auf 15 cm, hinten senkrechte Kante.
     { name: 'Wedges', len: 4, build: x => [0, 2.5].map(d => prism([[x + d, 0], [x + d, 0.03], [x + d + 1.5, 0.15], [x + d + 1.5, 0]])) },
     // 6. Links 6 Stufen à 20 cm und 5 cm hinauf auf 30 cm, Plattform 1,4 m, rechts 6 Stufen hinunter.
-    //    Beide Treppen reichen 1 m über die Mitte, der Rest daneben ist Block mit Wand.
+    //    Beide Treppen reichen 50 cm über die Mitte, der Rest daneben ist Block mit Wand.
     { name: 'Staircase', len: 3.8, build: x => [...stairs(x, 6, 0.2, 0.05, -LAP, W, false), box(x, x + 1.2, -W, -LAP, 0, 0.3),
       box(x + 1.2, x + 2.6, -W, W, 0, 0.3), ...stairs(x + 2.6, 6, 0.2, 0.05, -W, LAP, true), box(x + 2.6, x + 3.8, LAP, W, 0, 0.3)] },
   ];

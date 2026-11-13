@@ -28,8 +28,8 @@ some of them crossed or grafted with a second parent as in Sims' paper. The
 page replays the current champion while the next generation is evaluated in the
 background. Every 100 generations the champion is kept as a ghost, and the last
 three ghosts run alongside the current one, so you can see how far evolution
-has come. Drag to orbit the camera, scroll to zoom, or use the keys: A and D
-orbit, W and S tilt, R resets the view, H shows or hides the panels, Space
+has come. Drag to orbit the camera, scroll to zoom, or use the keys: W, A, S
+and D move the view, R resets it, H shows or hides the panels, Space
 pauses.
 
 Tumbling does not count: fitness is the metres covered times an upright

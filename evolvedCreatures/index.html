@@ -265,7 +265,7 @@ const SPEC = [
   { group: 'Body', key: 'recur', label: 'Max chain length', help: 'How often a limb type may repeat along a chain, as in a tail or a leg with several segments.', def: 3, min: 1, max: 5, step: 1 },
   { group: 'Control', key: 'net', label: 'Neural network', help: 'When on, every joint also listens to a small network that reads its own angle, its parent\'s angle, ground contact and the tilt of the body. When off, joints only follow their rhythm.', def: false },   // aus: über eine Stunde gemessen läuft die Evolution ohne Netz besser (CLAUDE.md)
   { group: 'Trial', key: 'jump', label: 'Jump', help: 'When on, creatures jump instead of walk: fitness is the greatest height of their lowest point above the floor, after settling. On the course, each metre of jump height adds 5 m to the progress.', def: false },
-  { group: 'Trial', key: 'course', label: 'Course', help: 'When on, creatures run a fixed 50 m obstacle course: bumps, bars, stairs, a slalom, wedges and a staircase. Only progress towards the finish counts. Leaving the track or passing a slalom pole on the wrong side ends the run there, and so does making no progress for 10 seconds; reaching the finish adds one metre per second left. When off, creatures run on open ground in any direction.', def: true },
+  { group: 'Trial', key: 'course', label: 'Course', help: 'When on, creatures run a fixed 50 m obstacle course: bumps, bars, stairs, a slalom, tilted wedges and a staircase. Only progress towards the finish counts. Leaving the track or passing a slalom pole on the wrong side ends the run there, and so does making no progress for 10 seconds; reaching the finish adds one metre per second left. When off, creatures run on open ground in any direction.', def: true },
   { group: 'Trial', key: 'trial', label: 'Trial length', help: 'Seconds of movement that count for fitness, after two seconds of settling. With the course, a run lasts ten times as long.', def: 6, min: 3, max: 15, step: 1, unit: 's' },
   { group: 'Trial', key: 'upright', label: 'Tumbling scores zero', help: 'When on, a creature that flips its root limb over scores zero, so walking wins over rolling.', def: true },
 ];
@@ -525,7 +525,8 @@ function limbXML(G, L, out, parent, pj = -1) {
 // index.html baut daraus die MuJoCo-Geoms und die Anzeige, course.html nur die Anzeige. Der Block steht
 // in beiden Dateien gleich.
 // Teile: { box: [x0, x1, y0, y1, z0, z1] } wird ein Quader, { pole: [x, y, r, h] } ein Zylinder,
-// { verts } ein konvexer Körper (MuJoCo-Mesh, in Three.js ConvexGeometry). Jedes Teil hat verts.
+// { tilt: [x0, x1, side, h] } ein seitlich geneigter Keil, { verts } allein ein Prisma mit Profil in x-z.
+// Keil und Prisma sind konvexe Körper (MuJoCo-Mesh). Jedes Teil hat verts.
 const COURSE = (() => {
   const W = 3, GAP = 4, LEAD = 3;   // halbe Bahnbreite, freie Bahn zwischen Hindernissen, Anlauf und Auslauf
   const LAP = 0.5;   // so weit reichen Treppen über die Bahnmitte: wer genau geradeaus läuft, trifft Stufen, nicht die Naht zum Block
@@ -534,6 +535,7 @@ const COURSE = (() => {
   const prism = profile => ({ verts: profile.flatMap(([x, z]) => [[x, -W, z], [x, W, z]]) });   // Profil in x-z über die ganze Breite
   const stairs = (x0, n, run, rise, y0, y1, down) => Array.from({ length: n }, (_, i) =>
     box(x0 + i * run, x0 + (i + 1) * run, y0, y1, 0, (down ? n - i : i + 1) * rise));
+  const tilt = (x0, x1, side, h) => ({ tilt: [x0, x1, side, h], verts: [x0, x1].flatMap(x => [[x, -W, 0], [x, W, 0], [x, side * W, h]]) });   // side +1: links hoch
   const pole = (x, y, r, h) => ({ pole: [x, y, r, h], verts: boxVerts([x - r, x + r, y - r, y + r, 0, h]) });
   const slalom = [];   // Seite je Stange: +1 links (y > 0). Falsche Seite beendet den Lauf an dieser Stange.
   // Masse in runden Zahlen: Stufen 5 cm hoch, Längen auf 10 cm. Mit LEAD und GAP ergibt das genau 50 m.
@@ -554,9 +556,10 @@ const COURSE = (() => {
       slalom.push({ x: x0 + i * 1.25, side: i % 2 ? -1 : 1 });
       return pole(x0 + i * 1.25, 0, 0.025, 0.5);
     }) },
-    // 5. Zwei Keile, je 1,5 m lang und 1 m auseinander: vorne eine Kante von 3 cm (20 % der Höhe), dann Rampe
-    //    hinauf auf 15 cm, hinten senkrechte Kante.
-    { name: 'Wedges', len: 4, build: x => [0, 2.5].map(d => prism([[x + d, 0], [x + d, 0.03], [x + d + 1.5, 0.15], [x + d + 1.5, 0]])) },
+    // 5. Vier Keile hintereinander, je 1 m lang, seitlich geneigt über die ganze Breite: abwechselnd links und
+    //    rechts 20 cm hoch, an der anderen Seite 0. In der Bahnmitte sind alle 10 cm hoch: dort eine Stufe am
+    //    Anfang und am Ende, dazwischen wechselt nur die Neigung.
+    { name: 'Wedges', len: 4, build: x => [0, 1, 2, 3].map(i => tilt(x + i, x + i + 1, i % 2 ? -1 : 1, 0.2)) },
     // 6. Links 6 Stufen à 20 cm und 5 cm hinauf auf 30 cm, Plattform 1,4 m, rechts 6 Stufen hinunter.
     //    Beide Treppen reichen 50 cm über die Mitte, der Rest daneben ist Block mit Wand.
     { name: 'Staircase', len: 3.8, build: x => [...stairs(x, 6, 0.2, 0.05, -LAP, W, false), box(x, x + 1.2, -W, -LAP, 0, 0.3),
@@ -572,12 +575,14 @@ const COURSE = (() => {
 // Stangen zählen nicht. Prismen als oberer Rand ihres Profils.
 const GROUND = S.course ? COURSE.legs.flatMap(l => l.parts).filter(p => !p.pole).map(p => p.box
   ? { x0: p.box[0], x1: p.box[1], y0: p.box[2], y1: p.box[3], z: p.box[5] }
+  : p.tilt ? { x0: p.tilt[0], x1: p.tilt[1], y0: -COURSE.W, y1: COURSE.W, side: p.tilt[2], h: p.tilt[3] }
   : { x0: Math.min(...p.verts.map(v => v[0])), x1: Math.max(...p.verts.map(v => v[0])), y0: -COURSE.W, y1: COURSE.W,
       profile: p.verts.filter((v, i) => i % 2 === 0).map(([x, , z]) => [x, z]) }) : [];
 function groundAt(x, y) {
   let top = 0;
   for (const g of GROUND) {
     if (x < g.x0 || x > g.x1 || y < g.y0 || y > g.y1) continue;
+    if (g.side) { top = Math.max(top, g.h * (1 + g.side * y / COURSE.W) / 2); continue; }
     if (!g.profile) { top = Math.max(top, g.z); continue; }
     const P = g.profile;
     for (let i = 0; i < P.length; i++) {
@@ -931,7 +936,7 @@ try { window.history.replaceState(null, '', location.pathname + settingsQuery(S)
 
 // Zustand überlebt einen Neustart. ?reset in der URL beginnt von vorn. Ein Lauf gilt nur mit
 // den Einstellungen, mit denen er entstand; Läufe von vor den Einstellungen haben die Standardwerte.
-const STORE = 'evolvedCreatures.v10';   // stats.html liest denselben Schlüssel
+const STORE = 'evolvedCreatures.v11';   // stats.html liest denselben Schlüssel
 let startedAt = new Date().toISOString();
 try {
   if (resetRequested) localStorage.removeItem(STORE);
@@ -1046,6 +1051,13 @@ if (S.course) {
     if (part.box) {
       const [x0, x1, y0, y1, z0, z1] = part.box;
       return new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).toNonIndexed();
+    }
+    if (part.tilt) {   // Keil: Dreieck in y-z, entlang x gezogen
+      const [x0, x1, side, h] = part.tilt, W = COURSE.W;
+      const g = new THREE.ExtrudeGeometry(new THREE.Shape([[-W, 0], [W, 0], [side * W, h]].map(([y, z]) => new THREE.Vector2(y, z))), { depth: x1 - x0, bevelEnabled: false });
+      g.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0))).translate(x0, 0, 0);
+      g.computeVertexNormals();
+      return g;
     }
     const profile = part.verts.filter((v, i) => i % 2 === 0);   // Prisma: jeder zweite Eckpunkt ist das Profil bei y = -W
     const g = new THREE.ExtrudeGeometry(new THREE.Shape(profile.map(([x, , z]) => new THREE.Vector2(x, z))), { depth: 2 * COURSE.W, bevelEnabled: false });

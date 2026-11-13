@@ -18,7 +18,7 @@
     --best: #6250d6;
     --mean: #8f8c84;
     --highlight: #e34948;
-    --bumps-side: #FF8A6B; --bars-side: #B79BFF; --stairs-side: #FF77B4; --wedges-side: #C9F25A; --staircase-side: #5EE3E8;
+    --bumps-top: #B79BFF; --bars-top: #FF77B4; --stairs-top: #C9F25A; --wedges-top: #5EE3E8; --staircase-top: #FF8A6B;
     --coral-side: #E2614D;
     --mono: ui-monospace, "SF Mono", Menlo, monospace;
   }
@@ -234,7 +234,7 @@ function drawCourse(host, ends) {
   const X = x => L + Math.min(Math.max(x, 0), COURSE.finish) * K, Y = y => HT + (CW - Math.min(Math.max(y, -CW), CW)) * K;
   let svg = `<rect x="${X(0)}" y="${Y(CW)}" width="${pw}" height="${th}" fill="none" stroke="${css('--rule')}"/>`;
   for (const l of COURSE.legs) {
-    const fill = css(`--${l.name === 'Slalom' ? 'coral' : l.name.toLowerCase()}-side`);
+    const fill = css(l.name === 'Slalom' ? '--coral-side' : `--${l.name.toLowerCase()}-top`);   // Lauffläche, wie man sie von oben sieht
     for (const p of l.parts) {
       if (p.pole) { svg += `<circle cx="${X(p.pole[0])}" cy="${Y(p.pole[1])}" r="${Math.max(2, p.pole[2] * K)}" fill="${fill}"/>`; continue; }
       const xs = p.verts.map(v => v[0]), ys = p.verts.map(v => v[1]), x0 = Math.min(...xs), y1 = Math.max(...ys);

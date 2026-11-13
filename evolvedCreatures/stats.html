@@ -18,6 +18,8 @@
     --best: #6250d6;
     --mean: #8f8c84;
     --highlight: #e34948;
+    --bumps-side: #FF8A6B; --bars-side: #B79BFF; --stairs-side: #FF77B4; --wedges-side: #C9F25A; --staircase-side: #5EE3E8;
+    --coral-side: #E2614D;
     --mono: ui-monospace, "SF Mono", Menlo, monospace;
   }
   * { box-sizing: border-box; }
@@ -114,6 +116,12 @@
         <div id="fitness"></div>
       </section>
 
+      <section class="wide" id="coursesec" hidden>
+        <h2 data-help="The course seen from above, to scale, with where the last 3000 runs ended. Below, how many runs ended in each half metre. Grey: time was up. Red: the creature left the track or passed a slalom pole on the wrong side. Violet: it reached the finish. Hover to read a stretch.">Course</h2>
+        <p class="legend"><span><i class="dot" style="--c: var(--mean)"></i>time up</span><span><i class="dot" style="--c: var(--highlight)"></i>left the track or wrong side of a pole</span><span><i class="dot" style="--c: var(--best)"></i>finish</span></p>
+        <div id="course"></div>
+      </section>
+
       <section class="wide">
         <h2 data-help="Every creature that took the lead. In the band, each segment is one champion, as wide as it stayed in front, coloured by its island. Click a segment or a row, or use the arrow keys.">Champions</h2>
         <p class="legend" id="lanelegend"></p>
@@ -170,12 +178,106 @@ const fmt = (v, d = 2) => v == null || !Number.isFinite(v) ? '–' : v.toFixed(d
 const per10 = (d, trial) => d * 10 / trial;
 let run = null, others = [], selected = null;
 
+//<course>
+// Parcours entlang +x, Start bei x = 0, Bahn von y = -3 bis 3, z oben, Meter. Reine Daten, kein DOM:
+// index.html baut daraus die MuJoCo-Geoms und die Anzeige, course.html nur die Anzeige. Der Block steht
+// in beiden Dateien gleich.
+// Teile: { box: [x0, x1, y0, y1, z0, z1] } wird ein Quader, { pole: [x, y, r, h] } ein Zylinder,
+// { verts } ein konvexer Körper (MuJoCo-Mesh, in Three.js ConvexGeometry). Jedes Teil hat verts.
+const COURSE = (() => {
+  const W = 3, GAP = 4, LEAD = 3;   // halbe Bahnbreite, freie Bahn zwischen Hindernissen, Anlauf und Auslauf
+  const boxVerts = ([x0, x1, y0, y1, z0, z1]) => [[x0, y0, z0], [x1, y0, z0], [x0, y1, z0], [x1, y1, z0], [x0, y0, z1], [x1, y0, z1], [x0, y1, z1], [x1, y1, z1]];
+  const box = (...b) => ({ box: b, verts: boxVerts(b) });
+  const prism = profile => ({ verts: profile.flatMap(([x, z]) => [[x, -W, z], [x, W, z]]) });   // Profil in x-z über die ganze Breite
+  const stairs = (x0, n, run, rise, y0, y1, down) => Array.from({ length: n }, (_, i) =>
+    box(x0 + i * run, x0 + (i + 1) * run, y0, y1, 0, (down ? n - i : i + 1) * rise));
+  const pole = (x, y, r, h) => ({ pole: [x, y, r, h], verts: boxVerts([x - r, x + r, y - r, y + r, 0, h]) });
+  const slalom = [];   // Seite je Stange: +1 links (y > 0). Falsche Seite beendet den Lauf an dieser Stange.
+  // Masse in runden Zahlen: Stufen 5 cm hoch, Längen auf 10 cm. Mit LEAD und GAP ergibt das genau 50 m.
+  const OBSTACLES = [
+    // 1. Zwei flache Buckel über die ganze Breite, je 2 m lang und 15 cm hoch.
+    { name: 'Bumps', len: 4, build: x => [0, 2].map(d => prism([[x + d, 0], [x + d + 0.4, 0.1], [x + d + 1, 0.15], [x + d + 1.6, 0.1], [x + d + 2, 0]])) },
+    // 2. Zwei tiefe Leisten zum Überspringen, 10 cm hoch, 1 m auseinander. Massiv, sonst kriechen kleine Kreaturen darunter durch.
+    { name: 'Bars', len: 1.2, build: x => [0.1, 1.1].map(c => prism([[x + c - 0.1, 0], [x + c, 0.1], [x + c + 0.1, 0]])) },
+    // 3. Zwei Treppen, erst links, dann rechts, 2 m auseinander: je 3 Stufen à 25 cm und 5 cm hinauf, 50 cm oben,
+    //    3 hinunter. Daneben ein Block gleicher Höhe (15 cm) mit senkrechter Wand.
+    { name: 'Stairs', len: 6, build: x0 => [0, 1].flatMap(k => {
+      const x = x0 + k * 4, [sy0, sy1] = k % 2 ? [-W, 0] : [0, W], [by0, by1] = k % 2 ? [0, W] : [-W, 0];
+      return [...stairs(x, 3, 0.25, 0.05, sy0, sy1, false), box(x + 0.75, x + 1.25, sy0, sy1, 0, 0.15),
+        ...stairs(x + 1.25, 3, 0.25, 0.05, sy0, sy1, true), box(x, x + 2, by0, by1, 0, 0.15)];
+    }) },
+    // 4. Fünf Slalomstangen, 1,25 m auseinander, 2,5 cm Radius, 50 cm hoch.
+    { name: 'Slalom', len: 5, build: x0 => [0, 1, 2, 3, 4].map(i => {
+      slalom.push({ x: x0 + i * 1.25, side: i % 2 ? -1 : 1 });
+      return pole(x0 + i * 1.25, 0, 0.025, 0.5);
+    }) },
+    // 5. Zwei Keile, je 1,5 m lang und 1 m auseinander: vorne eine Kante von 3 cm (20 % der Höhe), dann Rampe
+    //    hinauf auf 15 cm, hinten senkrechte Kante.
+    { name: 'Wedges', len: 4, build: x => [0, 2.5].map(d => prism([[x + d, 0], [x + d, 0.03], [x + d + 1.5, 0.15], [x + d + 1.5, 0]])) },
+    // 6. Links 6 Stufen à 20 cm und 5 cm hinauf auf 30 cm, Plattform 1,4 m, rechts 6 Stufen hinunter.
+    //    Die anderen Hälften sind Block mit Wand.
+    { name: 'Staircase', len: 3.8, build: x => [...stairs(x, 6, 0.2, 0.05, 0, W, false), box(x, x + 1.2, -W, 0, 0, 0.3),
+      box(x + 1.2, x + 2.6, -W, W, 0, 0.3), ...stairs(x + 2.6, 6, 0.2, 0.05, -W, 0, true), box(x + 2.6, x + 3.8, 0, W, 0, 0.3)] },
+  ];
+  let x = LEAD;
+  const legs = OBSTACLES.map(o => { const leg = { name: o.name, x0: x, x1: x + o.len, parts: o.build(x) }; x += o.len + GAP; return leg; });
+  return { W, legs, slalom, start: 0, finish: legs.at(-1).x1 + LEAD };   // 3 + 24 + 5 · 4 + 3 = 50 m
+})();
+//</course>
+
+// ---- Parcours von oben, massstäblich, mit den Endpunkten (wie in index.html), darunter ein Histogramm
+// pro halben Meter, gestapelt nach Art (0 Zeit um, 1 Abbruch, 2 Ziel).
+const END_COLORS = ['--mean', '--highlight', '--best'], BIN = 0.5;
+function drawCourse(host, ends) {
+  const W = Math.max(300, host.clientWidth), L = 34, R = 8, pw = W - L - R, K = pw / COURSE.finish, CW = COURSE.W;
+  const th = 2 * CW * K, HT = 8, hh = 120, H = HT + th + 14 + hh + 20;
+  const X = x => L + Math.min(Math.max(x, 0), COURSE.finish) * K, Y = y => HT + (CW - Math.min(Math.max(y, -CW), CW)) * K;
+  let svg = `<rect x="${X(0)}" y="${Y(CW)}" width="${pw}" height="${th}" fill="none" stroke="${css('--rule')}"/>`;
+  for (const l of COURSE.legs) {
+    const fill = css(`--${l.name === 'Slalom' ? 'coral' : l.name.toLowerCase()}-side`);
+    for (const p of l.parts) {
+      if (p.pole) { svg += `<circle cx="${X(p.pole[0])}" cy="${Y(p.pole[1])}" r="${Math.max(2, p.pole[2] * K)}" fill="${fill}"/>`; continue; }
+      const xs = p.verts.map(v => v[0]), ys = p.verts.map(v => v[1]), x0 = Math.min(...xs), y1 = Math.max(...ys);
+      svg += `<rect x="${X(x0)}" y="${Y(y1)}" width="${(Math.max(...xs) - x0) * K}" height="${(y1 - Math.min(...ys)) * K}" fill="${fill}" fill-opacity="0.55"/>`;
+    }
+  }
+  // Abbrüche und Ziel zuletzt, damit sie über den grauen Punkten liegen.
+  for (const k of [0, 1, 2]) svg += ends.filter(e => e[2] === k).map(([x, y]) => `<circle cx="${X(x).toFixed(1)}" cy="${Y(y).toFixed(1)}" r="2.5" fill="${css(END_COLORS[k])}" fill-opacity="${k ? 0.6 : 0.2}"/>`).join('');
+  // Histogramm
+  const nb = Math.ceil(COURSE.finish / BIN), bins = Array.from({ length: nb }, () => [0, 0, 0]);
+  for (const [x, , k] of ends) bins[Math.min(nb - 1, Math.max(0, Math.floor(x / BIN)))][k]++;
+  const top = Math.max(1, ...bins.map(b => b[0] + b[1] + b[2])), y0 = H - 20, bw = BIN * K, hy = v => v / top * hh;
+  svg += `<line x1="${L}" x2="${L + pw}" y1="${y0}" y2="${y0}" stroke="${css('--rule')}"/><text x="${L - 6}" y="${y0 - hh + 4}" text-anchor="end">${top}</text><text x="${L - 6}" y="${y0 + 4}" text-anchor="end">0</text>`;
+  bins.forEach((b, i) => {
+    let y = y0;
+    for (const k of [0, 1, 2]) if (b[k]) {
+      const h = hy(b[k]), last = k === 2 || !b.slice(k + 1).some(Boolean);
+      svg += `<rect x="${(L + i * bw + 1).toFixed(1)}" y="${(y - h).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${Math.max(0, h - (last ? 0 : 2)).toFixed(1)}" rx="${last ? 2 : 0}" fill="${css(END_COLORS[k])}"/>`;
+      y -= h;
+    }
+  });
+  for (let m = 0; m <= COURSE.finish; m += 10) svg += `<text x="${X(m)}" y="${H - 4}" text-anchor="${m === COURSE.finish ? 'end' : m ? 'middle' : 'start'}">${m}${m === COURSE.finish ? ' m' : ''}</text>`;
+  svg += `<rect class="cross" y="${HT}" height="${y0 - HT}" width="${bw}" fill="${css('--ink')}" fill-opacity="0.08" visibility="hidden"/><rect x="${L}" y="0" width="${pw}" height="${H}" fill="transparent"/>`;
+  host.innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Course from above with where runs ended, and a histogram of end points">${svg}</svg>`;
+  const el = host.firstChild, cross = el.querySelector('.cross'), tip = $('tip');
+  el.addEventListener('pointermove', e => {
+    const r = el.getBoundingClientRect(), i = Math.max(0, Math.min(nb - 1, Math.floor((e.clientX - r.left - L) / bw))), b = bins[i];
+    const leg = COURSE.legs.find(l => (i + 0.5) * BIN >= l.x0 && (i + 0.5) * BIN <= l.x1);
+    cross.setAttribute('x', L + i * bw); cross.setAttribute('visibility', 'visible');
+    tip.textContent = `${(i * BIN).toFixed(1)} to ${((i + 1) * BIN).toFixed(1)} m${leg ? ', ' + leg.name.toLowerCase() : ''}\n${b[0] + b[1] + b[2]} of ${ends.length} runs ended here\n  time up   ${b[0]}\n  out       ${b[1]}\n  finish    ${b[2]}`;
+    tip.style.display = 'block';
+    tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 14) + 'px';
+    tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 10) + 'px';
+  });
+  el.addEventListener('pointerleave', () => { cross.setAttribute('visibility', 'hidden'); tip.style.display = 'none'; });
+}
+
 // ---- Daten
 function readRun() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE));
     if (!s || !Array.isArray(s.history)) return null;
-    return { name: 'this run', settings: s.settings ?? {}, history: s.history, events: s.events ?? [], generation: s.generation, startedAt: s.startedAt, reseeds: s.reseeds ?? 0 };
+    return { name: 'this run', settings: s.settings ?? {}, ends: Array.isArray(s.ends) ? s.ends : [], history: s.history, events: s.events ?? [], generation: s.generation, startedAt: s.startedAt, reseeds: s.reseeds ?? 0 };
   } catch (e) { return null; }
 }
 const col = (h, name) => h.map(r => r[COLS.indexOf(name)] ?? null);
@@ -290,6 +392,9 @@ function render() {
     n, height: 240, markers, onPick: i => select(champs.indexOf(champAt(i))),
     series: [{ name: 'best', values: col(h, 'best'), color: css('--best'), agg: 'max', step: true }, { name: 'mean', values: col(h, 'mean'), color: css('--mean'), width: 1.5 }],
   });
+
+  $('coursesec').hidden = !run.ends.length;
+  if (run.ends.length) drawCourse($('course'), run.ends.filter(e => Array.isArray(e) && e.length === 3 && e.every(Number.isFinite)));
 
   // Champion-Band: ein Abschnitt pro Champion, Breite = wie lange er vorn lag, Farbe = Insel
   const lane = $('lane');

@@ -511,13 +511,13 @@ function limbXML(G, L, out, parent, pj = -1) {
 }
 
 //<course>
-// Parcours entlang +x, Start bei x = 0, Bahn von y = -1.5 bis 1.5, z oben, Meter. Reine Daten, kein DOM:
+// Parcours entlang +x, Start bei x = 0, Bahn von y = -3 bis 3, z oben, Meter. Reine Daten, kein DOM:
 // index.html baut daraus die MuJoCo-Geoms und die Anzeige, course.html nur die Anzeige. Der Block steht
 // in beiden Dateien gleich.
 // Teile: { box: [x0, x1, y0, y1, z0, z1] } wird ein Quader, { pole: [x, y, r, h] } ein Zylinder,
 // { verts } ein konvexer Körper (MuJoCo-Mesh, in Three.js ConvexGeometry). Jedes Teil hat verts.
 const COURSE = (() => {
-  const W = 1.5, GAP = 4, LEAD = 3;   // halbe Bahnbreite, freie Bahn zwischen Hindernissen, Anlauf und Auslauf
+  const W = 3, GAP = 4, LEAD = 3;   // halbe Bahnbreite, freie Bahn zwischen Hindernissen, Anlauf und Auslauf
   const boxVerts = ([x0, x1, y0, y1, z0, z1]) => [[x0, y0, z0], [x1, y0, z0], [x0, y1, z0], [x1, y1, z0], [x0, y0, z1], [x1, y0, z1], [x0, y1, z1], [x1, y1, z1]];
   const box = (...b) => ({ box: b, verts: boxVerts(b) });
   const prism = profile => ({ verts: profile.flatMap(([x, z]) => [[x, -W, z], [x, W, z]]) });   // Profil in x-z über die ganze Breite

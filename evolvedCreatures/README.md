@@ -42,6 +42,8 @@ a staircase up and down. Only progress towards the finish counts, a run lasts
 30 seconds instead of six, and leaving the track or passing a pole on the wrong
 side ends the run at that point. `course.html` lets you fly through the course
 on its own. Switch Course off under Settings for the open checkerboard.
+Max size, 60 cm by default, shrinks larger creatures as a whole, otherwise a
+giant would step over every obstacle.
 
 Limbs can be boxes, spheres, capsules, cylinders or ellipsoids; Round shapes
 under Settings switches back to boxes only, as in Sims' creatures.

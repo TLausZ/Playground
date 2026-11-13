@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Lange Läufe ohne Browser: dieselbe Evolution wie index.html (der <core>-Block wird ausgeschnitten),
-// headless in Node, mehrere Läufe parallel. Jeder Lauf schreibt alle 1000 Generationen und am Ende
+// headless in Node, mehrere Läufe parallel. Jeder Lauf schreibt alle 1000 Generationen, alle 10 Minuten und am Ende
 // eine Datei im Format von «Export run», die stats.html unter «Compare runs» lädt.
 //
 //   node scripts/night_run.mjs 8h
@@ -47,15 +47,17 @@ const mujoco = await loadMujoco({ wasmBinary: readFileSync(path.join(CACHE, 'muj
 
 const core = '//' + readFileSync(path.join(ROOT, 'index.html'), 'utf8').split('//<core>')[1].split('//</core>')[0];
 const A = new Function('mujoco', 'SETTINGS_RAW', core + `; return { evolveStep, S, COLUMNS,
-  get generation(){return generation}, get history(){return history}, get events(){return events}, get reseeds(){return reseeds} };`)(mujoco, settings);
+  get generation(){return generation}, get history(){return history}, get events(){return events}, get reseeds(){return reseeds}, ends: ENDS };`)(mujoco, settings);
 
 const n = worker ?? 1, out = path.resolve(ROOT, dir, `Evolved Creatures night ${name} ${n}.json`), t0 = Date.now(), startedAt = new Date().toISOString();
 mkdirSync(path.dirname(out), { recursive: true });
 const save = () => writeFileSync(out, JSON.stringify({ format: 'evolvedCreaturesRun', version: 1, exportedAt: new Date().toISOString(), startedAt,
-  settings: A.S, columns: A.COLUMNS, generation: A.generation, reseeds: A.reseeds, history: A.history, events: A.events }));
-let next = 1000;
+  settings: A.S, columns: A.COLUMNS, generation: A.generation, reseeds: A.reseeds, history: A.history, events: A.events,
+  ends: A.ends.map(([x, y, k]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100, k]) }));
+let next = 1000, saved = Date.now();
 while (Date.now() - t0 < ms) {
   A.evolveStep(200);
+  if (Date.now() - saved > 600000) { save(); saved = Date.now(); }   // auch alle 10 min, falls ein Lauf früh abbricht
   if (A.generation >= next) {
     save();
     console.log(`${name} ${n}: generation ${next}, best ${A.history[next - 1][0]}, ${Math.round((Date.now() - t0) / 60000)} min`);

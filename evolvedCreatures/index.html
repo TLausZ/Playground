@@ -566,6 +566,26 @@ const COURSE = (() => {
 })();
 //</course>
 
+// Höhe der Lauffläche unter (x, y) für den Kontakt-Eingang des Netzes: Quader und Prismen des Parcours,
+// Stangen zählen nicht. Prismen als oberer Rand ihres Profils.
+const GROUND = S.course ? COURSE.legs.flatMap(l => l.parts).filter(p => !p.pole).map(p => p.box
+  ? { x0: p.box[0], x1: p.box[1], y0: p.box[2], y1: p.box[3], z: p.box[5] }
+  : { x0: Math.min(...p.verts.map(v => v[0])), x1: Math.max(...p.verts.map(v => v[0])), y0: -COURSE.W, y1: COURSE.W,
+      profile: p.verts.filter((v, i) => i % 2 === 0).map(([x, , z]) => [x, z]) }) : [];
+function groundAt(x, y) {
+  let top = 0;
+  for (const g of GROUND) {
+    if (x < g.x0 || x > g.x1 || y < g.y0 || y > g.y1) continue;
+    if (!g.profile) { top = Math.max(top, g.z); continue; }
+    const P = g.profile;
+    for (let i = 0; i < P.length; i++) {
+      const [ax, az] = P[i], [bx, bz] = P[(i + 1) % P.length];
+      if (ax !== bx && x >= Math.min(ax, bx) && x <= Math.max(ax, bx)) top = Math.max(top, az + (bz - az) * (x - ax) / (bx - ax));
+    }
+  }
+  return top;
+}
+
 // Der Parcours als fester Körper nach der Kreatur. So behalten Geoms und Körper der Kreatur ihre Nummern
 // (Geom 0 Boden, Geom i+1 Glied i, Körper 1 Wurzel). Er kollidiert wie der Boden nur mit den Gliedern.
 const COURSE_XML = (() => {
@@ -668,8 +688,8 @@ function advance(c, n) {
       c.rhySum += Math.abs(u);
       if (c.net) {
         const x = c.x, o = i * NI, gi = j.geom;
-        // Bodenkontakt: tiefster Punkt des Glieds, 1 auf dem Boden, 0 ab 3 cm darüber.
-        const low = gx[gi * 3 + 2] - lowest(j.type, j.size, gm.subarray(gi * 9 + 6, gi * 9 + 9));
+        // Bodenkontakt: tiefster Punkt des Glieds über der Lauffläche darunter, 1 aufliegend, 0 ab 3 cm darüber.
+        const low = gx[gi * 3 + 2] - lowest(j.type, j.size, gm.subarray(gi * 9 + 6, gi * 9 + 9)) - (S.course ? groundAt(gx[gi * 3], gx[gi * 3 + 1]) : 0);
         x[o] = q[7 + i] / j.range;
         x[o + 1] = j.pj < 0 ? 0 : q[7 + j.pj] / c.joints[j.pj].range;
         x[o + 2] = Math.min(1, Math.max(0, 1 - low / 0.03));

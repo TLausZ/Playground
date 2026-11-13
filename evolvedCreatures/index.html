@@ -1565,7 +1565,20 @@ function frame(now) {
   if (restarted) startRace();
   const steps = paused ? 0 : Math.min(10, Math.round((now - last) / 1000 / DT), N - race[0].c.step);
   last = now;
-  for (const r of race) advance(r.c, steps);
+  // Auf dem Parcours gilt dieselbe Regel wie in der Bewertung (alle 50 Schritte ab Messbeginn): Wo die
+  // Wertung endet, bleibt die Kreatur stehen, ausser am Ziel blass wie der älteste Ghost.
+  for (const r of race) {
+    let n = steps;
+    while (n > 0 && !r.out) {
+      const k = Math.min(n, 50 - r.c.step % 50);
+      advance(r.c, k); n -= k;
+      if (S.course && r.c.step >= N0 && r.c.step % 50 === 0 && courseCheck(r.job ??= {}, r.c.data.subtree_com[3], r.c.data.subtree_com[4], r.c.step)) {
+        r.out = true;
+        if (!r.job.bonus) r.meshes.forEach((mesh, i) => { mesh.material = material(r.c.nodes[i], 3); mesh.castShadow = false; });
+      }
+    }
+    if (r.out) r.c.step += n;   // die Uhr läuft weiter, damit das Rennen neu startet
+  }
 
   for (const r of race) {
     const p = r.c.data.geom_xpos, m = r.c.data.geom_xmat;

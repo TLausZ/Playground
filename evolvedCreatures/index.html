@@ -27,7 +27,7 @@
     /* Parcours: Grundkörper in der Farbe des Hindernisses, Lauffläche leuchtend in der des nächsten. */
     --bumps-top: #B79BFF;     --bumps-side: #FF8A6B;
     --bars-top: #FF77B4;      --bars-side: #B79BFF;
-    --stairs-top: #C9F25A;    --stairs-side: #FF77B4;
+    --balls-top: #C9F25A;     --balls-side: #FF77B4;   /* Kugeln: leicht, schwer */
     --wedges-top: #5EE3E8;    --wedges-side: #C9F25A;
     --staircase-top: #FF8A6B; --staircase-side: #5EE3E8;
     --coral-side: #E2614D;   /* Streifen der Slalomstangen */
@@ -265,7 +265,7 @@ const SPEC = [
   { group: 'Body', key: 'recur', label: 'Max chain length', help: 'How often a limb type may repeat along a chain, as in a tail or a leg with several segments.', def: 3, min: 1, max: 5, step: 1 },
   { group: 'Control', key: 'net', label: 'Neural network', help: 'When on, every joint also listens to a small network that reads its own angle, its parent\'s angle, ground contact and the tilt of the body. When off, joints only follow their rhythm.', def: false },   // aus: über eine Stunde gemessen läuft die Evolution ohne Netz besser (CLAUDE.md)
   { group: 'Trial', key: 'jump', label: 'Jump', help: 'When on, creatures jump instead of walk: fitness is the greatest height of their lowest point above the floor, after settling. On the course, each metre of jump height adds 5 m to the progress.', def: false },
-  { group: 'Trial', key: 'course', label: 'Course', help: 'When on, creatures run a fixed 50 m obstacle course: bumps, bars, stairs, a staircase, tilted wedges and a slalom. Only progress towards the finish counts. Leaving the track or passing a slalom pole on the wrong side ends the run there, and so does making no progress for 10 seconds; reaching the finish adds one metre per second left. When off, creatures run on open ground in any direction.', def: true },
+  { group: 'Trial', key: 'course', label: 'Course', help: 'When on, creatures run a fixed 50 m obstacle course: bumps, bars, loose balls, a staircase, tilted wedges and a slalom. Only progress towards the finish counts. Leaving the track or passing a slalom pole on the wrong side ends the run there, and so does making no progress for 10 seconds; reaching the finish adds one metre per second left. When off, creatures run on open ground in any direction.', def: true },
   { group: 'Trial', key: 'trial', label: 'Trial length', help: 'Seconds of movement that count for fitness, after two seconds of settling. With the course, a run lasts ten times as long.', def: 6, min: 3, max: 15, step: 1, unit: 's' },
   { group: 'Trial', key: 'upright', label: 'Tumbling scores zero', help: 'When on, a creature that flips its root limb over scores zero, so walking wins over rolling.', def: true },
 ];
@@ -525,17 +525,18 @@ function limbXML(G, L, out, parent, pj = -1) {
 // index.html baut daraus die MuJoCo-Geoms und die Anzeige, course.html nur die Anzeige. Der Block steht
 // in beiden Dateien gleich.
 // Teile: { box: [x0, x1, y0, y1, z0, z1] } wird ein Quader, { pole: [x, y, r, h] } ein Zylinder,
-// { tilt: [x0, x1, side, h] } ein seitlich geneigter Keil, { verts } allein ein Prisma mit Profil in x-z.
+// { ball: [x, y, r, Dichte] } eine lose Kugel, { tilt: [x0, x1, side, h] } ein seitlich geneigter Keil, { verts } allein ein Prisma mit Profil in x-z.
 // Keil und Prisma sind konvexe Körper (MuJoCo-Mesh). Jedes Teil hat verts.
 const COURSE = (() => {
   const W = 3, GAP = 4, LEAD = 3;   // halbe Bahnbreite, freie Bahn zwischen Hindernissen, Anlauf und Auslauf
-  const LAP = 0.5;   // so weit reichen Treppen über die Bahnmitte: wer genau geradeaus läuft, trifft Stufen, nicht die Naht zum Block
+  const LAP = 0.5;   // so weit reicht die Treppe über die Bahnmitte: wer genau geradeaus läuft, trifft Stufen, nicht die Naht zum Block
   const boxVerts = ([x0, x1, y0, y1, z0, z1]) => [[x0, y0, z0], [x1, y0, z0], [x0, y1, z0], [x1, y1, z0], [x0, y0, z1], [x1, y0, z1], [x0, y1, z1], [x1, y1, z1]];
   const box = (...b) => ({ box: b, verts: boxVerts(b) });
   const prism = profile => ({ verts: profile.flatMap(([x, z]) => [[x, -W, z], [x, W, z]]) });   // Profil in x-z über die ganze Breite
   const stairs = (x0, n, run, rise, y0, y1, down) => Array.from({ length: n }, (_, i) =>
     box(x0 + i * run, x0 + (i + 1) * run, y0, y1, 0, (down ? n - i : i + 1) * rise));
   const tilt = (x0, x1, side, h) => ({ tilt: [x0, x1, side, h], verts: [x0, x1].flatMap(x => [[x, -W, 0], [x, W, 0], [x, side * W, h]]) });   // side +1: links hoch
+  const ball = (x, y, r, density) => ({ ball: [x, y, r, density], verts: boxVerts([x - r, x + r, y - r, y + r, 0, 2 * r]) });
   const pole = (x, y, r, h) => ({ pole: [x, y, r, h], verts: boxVerts([x - r, x + r, y - r, y + r, 0, h]) });
   const slalom = [];   // Seite je Stange: +1 links (y > 0). Falsche Seite beendet den Lauf an dieser Stange.
   // Masse in runden Zahlen: Stufen 5 cm hoch, Längen auf 10 cm. Mit LEAD und GAP ergibt das genau 50 m.
@@ -544,13 +545,10 @@ const COURSE = (() => {
     { name: 'Bumps', len: 4, build: x => [0, 2].map(d => prism([[x + d, 0], [x + d + 0.4, 0.1], [x + d + 1, 0.15], [x + d + 1.6, 0.1], [x + d + 2, 0]])) },
     // 2. Zwei tiefe Leisten zum Überspringen, 10 cm hoch, 1 m auseinander. Massiv, sonst kriechen kleine Kreaturen darunter durch.
     { name: 'Bars', len: 1.2, build: x => [0.1, 1.1].map(c => prism([[x + c - 0.1, 0], [x + c, 0.1], [x + c + 0.1, 0]])) },
-    // 3. Zwei Treppen, erst links, dann rechts, 2 m auseinander: je 3 Stufen à 25 cm und 5 cm hinauf, 50 cm oben,
-    //    3 hinunter. Jede reicht 50 cm über die Mitte. Daneben ein Block gleicher Höhe (15 cm) mit senkrechter Wand.
-    { name: 'Stairs', len: 6, build: x0 => [0, 1].flatMap(k => {
-      const x = x0 + k * 4, [sy0, sy1] = k % 2 ? [-W, LAP] : [-LAP, W], [by0, by1] = k % 2 ? [LAP, W] : [-W, -LAP];
-      return [...stairs(x, 3, 0.25, 0.05, sy0, sy1, false), box(x + 0.75, x + 1.25, sy0, sy1, 0, 0.15),
-        ...stairs(x + 1.25, 3, 0.25, 0.05, sy0, sy1, true), box(x, x + 2, by0, by1, 0, 0.15)];
-    }) },
+    // 3. Zwölf lose Kugeln in vier Reihen, 1,5 m auseinander und gegeneinander versetzt: Radius 10, 15 oder 20 cm,
+    //    leicht (Dichte 30) oder schwer (300), jede Kombination zweimal. Die Kreatur schiebt sie weg.
+    { name: 'Balls', len: 6, build: x => [0, 1, 2, 3].flatMap(c => (c % 2 ? [-1, 1, c === 1 ? -2.5 : 2.5] : [-2, 0, 2]).map((y, k) =>
+      ball(x + 0.75 + c * 1.5, y, [0.1, 0.15, 0.2][(c * 3 + k) % 3], (c * 3 + k) % 2 ? 300 : 30))) },
     // 4. Links 6 Stufen à 20 cm und 5 cm hinauf auf 30 cm, Plattform 1,4 m, rechts 6 Stufen hinunter.
     //    Beide Treppen reichen 50 cm über die Mitte, der Rest daneben ist Block mit Wand.
     { name: 'Staircase', len: 3.8, build: x => [...stairs(x, 6, 0.2, 0.05, -LAP, W, false), box(x, x + 1.2, -W, -LAP, 0, 0.3),
@@ -572,8 +570,8 @@ const COURSE = (() => {
 //</course>
 
 // Höhe der Lauffläche unter (x, y) für den Kontakt-Eingang des Netzes: Quader und Prismen des Parcours,
-// Stangen zählen nicht. Prismen als oberer Rand ihres Profils.
-const GROUND = S.course ? COURSE.legs.flatMap(l => l.parts).filter(p => !p.pole).map(p => p.box
+// Stangen und Kugeln zählen nicht. Prismen als oberer Rand ihres Profils.
+const GROUND = S.course ? COURSE.legs.flatMap(l => l.parts).filter(p => !p.pole && !p.ball).map(p => p.box
   ? { x0: p.box[0], x1: p.box[1], y0: p.box[2], y1: p.box[3], z: p.box[5] }
   : p.tilt ? { x0: p.tilt[0], x1: p.tilt[1], y0: -COURSE.W, y1: COURSE.W, side: p.tilt[2], h: p.tilt[3] }
   : { x0: Math.min(...p.verts.map(v => v[0])), x1: Math.max(...p.verts.map(v => v[0])), y0: -COURSE.W, y1: COURSE.W,
@@ -596,15 +594,27 @@ function groundAt(x, y) {
 // Der Parcours als fester Körper nach der Kreatur. So behalten Geoms und Körper der Kreatur ihre Nummern
 // (Geom 0 Boden, Geom i+1 Glied i, Körper 1 Wurzel). Er kollidiert wie der Boden nur mit den Gliedern.
 const COURSE_XML = (() => {
-  const n = v => v.map(f => +f.toFixed(4)).join(' '), assets = [], geoms = [];
+  const n = v => v.map(f => +f.toFixed(4)).join(' '), assets = [], geoms = [], balls = [];
   COURSE.legs.forEach((leg, li) => leg.parts.forEach((p, pi) => {
-    if (p.box) {
+    if (p.ball) balls.push(p.ball);
+    else if (p.box) {
       const [x0, x1, y0, y1, z0, z1] = p.box;
       geoms.push(`type="box" pos="${n([(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2])}" size="${n([(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2])}"`);
     } else if (p.pole) geoms.push(`type="cylinder" pos="${n([p.pole[0], p.pole[1], p.pole[3] / 2])}" size="${n([p.pole[2], p.pole[3] / 2])}"`);
     else { assets.push(`<mesh name="c${li}_${pi}" vertex="${n(p.verts.flat())}"/>`); geoms.push(`type="mesh" mesh="c${li}_${pi}"`); }
   }));
-  return { assets: `<asset>${assets.join('')}</asset>`, body: `<body name="course">${geoms.map(g => `<geom ${g} contype="0" conaffinity="1"/>`).join('')}</body>` };
+  // Kugeln: eigene Körper nach dem Parcours, jede nur mit zwei Schiebegelenken (x, y). Frei rollende Kugeln lägen
+  // dauernd auf dem Boden auf, und diese Kontakte kosten in jedem Schritt: 12 Stück machten eine Bewertung vier- bis
+  // sechsmal so teuer, so sind es 35 % mehr. Die Dämpfung (3 · Masse) bremst wie Reibung. Sie stossen an Kreatur und
+  // andere Kugeln (contype 2, conaffinity 3), nicht an Boden und Hindernisse.
+  const slide = (axis, d) => `<joint type="slide" axis="${axis}" limited="false" armature="0" damping="${d}"/>`;
+  const ballXML = balls.map(([x, y, r, rho]) => {
+    const d = +(4 * Math.PI * r ** 3 * rho).toFixed(3);
+    return `<body pos="${n([x, y, r])}">${slide('1 0 0', d)}${slide('0 1 0', d)}<geom type="sphere" size="${r}" density="${rho}" contype="2" conaffinity="3"/></body>`;
+  }).join('');
+  // ballGeom: so viele feste Geoms liegen zwischen den Gliedern und den Kugeln (Geom der Kugel k: limbs + 1 + ballGeom + k).
+  return { assets: `<asset>${assets.join('')}</asset>`, balls, ballGeom: geoms.length,
+    body: `<body name="course">${geoms.map(g => `<geom ${g} contype="0" conaffinity="1"/>`).join('')}</body>${ballXML}` };
 })();
 
 // Baut eine Kreatur: MJCF erzeugen, kompilieren, Starthöhe so setzen, dass nichts im Boden steckt.
@@ -936,7 +946,7 @@ try { window.history.replaceState(null, '', location.pathname + settingsQuery(S)
 
 // Zustand überlebt einen Neustart. ?reset in der URL beginnt von vorn. Ein Lauf gilt nur mit
 // den Einstellungen, mit denen er entstand; Läufe von vor den Einstellungen haben die Standardwerte.
-const STORE = 'evolvedCreatures.v13';   // stats.html liest denselben Schlüssel
+const STORE = 'evolvedCreatures.v14';   // stats.html liest denselben Schlüssel
 let startedAt = new Date().toISOString();
 try {
   if (resetRequested) localStorage.removeItem(STORE);
@@ -1090,6 +1100,7 @@ if (S.course) {
   stripeTex.colorSpace = THREE.SRGBColorSpace;
   const poleMat = new THREE.MeshLambertMaterial({ map: stripeTex });
   for (const leg of COURSE.legs) for (const [pi, part] of leg.parts.entries()) {
+    if (part.ball) continue;   // Kugeln bewegen sich: sie gehören zur Kreatur, die sie anstösst (spawn)
     const meshes = part.pole
       ? [new THREE.Mesh(new THREE.CylinderGeometry(part.pole[2], part.pole[2], part.pole[3], 12).rotateX(Math.PI / 2)
         .translate(part.pole[0], part.pole[1], part.pole[3] / 2), poleMat)]
@@ -1154,6 +1165,11 @@ const HISTORY = 180;   // Frames, etwa 3 s
 // Eine gespeicherte Kreatur von freier Fläche bringt ihre Laufrichtung mit, die gilt hier nicht.
 const headingOf = info => S.course || S.jump ? 0 : info.heading ?? 0;
 
+// Kugeln des Parcours: jede Kreatur im Rennen hat in ihrer Simulation eigene. Gezeigt werden nur die des Champions,
+// sonst lägen bis zu vier Sätze übereinander. Leichte und schwere in zwei Farben.
+const ballGeometry = new THREE.SphereGeometry(1, 24, 16);
+const ballMats = ['--balls-top', '--balls-side'].map(n => new THREE.MeshLambertMaterial({ color: token(n) }));
+
 function spawn(info, level, index) {
   const c = hatch(info.g, info.net ?? S.net), group = new THREE.Group(), { model } = c;
   group.rotation.z = -headingOf(info);           // Laufrichtung auf +x drehen
@@ -1176,13 +1192,20 @@ function spawn(info, level, index) {
     group.add(mesh);
     return mesh;
   });
+  const balls = S.course && !index ? COURSE_XML.balls.map(([, , r, rho]) => {
+    const m = new THREE.Mesh(ballGeometry, ballMats[+(rho > 100)]);
+    m.scale.setScalar(r);
+    m.castShadow = m.receiveShadow = true;
+    group.add(m);
+    return m;
+  }) : [];
   scene.add(group);
   const tag = document.createElement('div');
   tag.className = level ? 'tag ghost' : 'tag';
   // Eine Zeile: «Nuclear Kiwi: gen 25», bei gespeicherten «: saved», bei zufälligen nur der Name.
   tag.textContent = (info.name ?? nameOf(info.g)) + (info.saved ? ': saved' : info.generation === undefined ? '' : ': gen ' + (info.generation + 1));
   view.append(tag);
-  return { info, level, index, c, group, meshes, tag, tw: tag.offsetWidth, th: tag.offsetHeight + 2 };   // einmal messen, nicht pro Frame
+  return { info, level, index, c, group, meshes, balls, tag, tw: tag.offsetWidth, th: tag.offsetHeight + 2 };   // einmal messen, nicht pro Frame
 }
 
 function highlight(index) {
@@ -1241,6 +1264,7 @@ function drawTrack() {
     const W = COURSE.W, parts = COURSE.legs.flatMap(l => l.parts.map(p => {
       const fill = `style="fill: var(${l.name === 'Slalom' ? '--coral-side' : `--${l.name.toLowerCase()}-top`})"`;   // Lauffläche, wie von oben gesehen
       if (p.pole) return `<circle cx="${TX(p.pole[0])}" cy="${TY(p.pole[1])}" r="1.5" ${fill}/>`;
+      if (p.ball) return `<circle cx="${TX(p.ball[0])}" cy="${TY(p.ball[1])}" r="${Math.max(1.2, p.ball[2] * TK)}" style="fill: var(--balls-${p.ball[3] > 100 ? 'side' : 'top'})"/>`;
       const xs = p.verts.map(v => v[0]), ys = p.verts.map(v => v[1]), x0 = Math.min(...xs), y1 = Math.max(...ys);
       return `<rect x="${TX(x0)}" y="${TY(y1)}" width="${(Math.max(...xs) - x0) * TK}" height="${(y1 - Math.min(...ys)) * TK}" ${fill}/>`;
     }));
@@ -1783,6 +1807,7 @@ function frame(now) {
         m[i * 9 + 6], m[i * 9 + 7], m[i * 9 + 8], p[i * 3 + 2],
         0, 0, 0, 1);
     });
+    r.balls.forEach((m, k) => { const i = r.c.limbs + 1 + COURSE_XML.ballGeom + k; m.position.set(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); });
     if (S.course) { r.mark.setAttribute('x', TX(r.c.data.subtree_com[3]) - 3); r.mark.setAttribute('y', TY(r.c.data.subtree_com[4]) - 3); }
   }
 

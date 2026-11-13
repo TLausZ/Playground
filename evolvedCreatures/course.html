@@ -18,7 +18,7 @@
     /* Ein Farbpaar pro Hindernis: Grundkörper in der Farbe des Hindernisses, Lauffläche leuchtend in der Farbe des nächsten. Keine Knotenfarbe, damit Glieder sich abheben. */
     --bumps-top: #B79BFF;     --bumps-side: #FF8A6B;
     --bars-top: #FF77B4;      --bars-side: #B79BFF;
-    --stairs-top: #C9F25A;    --stairs-side: #FF77B4;
+    --balls-top: #C9F25A;     --balls-side: #FF77B4;
     --wedges-top: #5EE3E8;    --wedges-side: #C9F25A;
     --staircase-top: #FF8A6B; --staircase-side: #5EE3E8;
     --mono: ui-monospace, "SF Mono", Menlo, monospace;
@@ -56,17 +56,18 @@ import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 // index.html baut daraus die MuJoCo-Geoms und die Anzeige, course.html nur die Anzeige. Der Block steht
 // in beiden Dateien gleich.
 // Teile: { box: [x0, x1, y0, y1, z0, z1] } wird ein Quader, { pole: [x, y, r, h] } ein Zylinder,
-// { tilt: [x0, x1, side, h] } ein seitlich geneigter Keil, { verts } allein ein Prisma mit Profil in x-z.
+// { ball: [x, y, r, Dichte] } eine lose Kugel, { tilt: [x0, x1, side, h] } ein seitlich geneigter Keil, { verts } allein ein Prisma mit Profil in x-z.
 // Keil und Prisma sind konvexe Körper (MuJoCo-Mesh). Jedes Teil hat verts.
 const COURSE = (() => {
   const W = 3, GAP = 4, LEAD = 3;   // halbe Bahnbreite, freie Bahn zwischen Hindernissen, Anlauf und Auslauf
-  const LAP = 0.5;   // so weit reichen Treppen über die Bahnmitte: wer genau geradeaus läuft, trifft Stufen, nicht die Naht zum Block
+  const LAP = 0.5;   // so weit reicht die Treppe über die Bahnmitte: wer genau geradeaus läuft, trifft Stufen, nicht die Naht zum Block
   const boxVerts = ([x0, x1, y0, y1, z0, z1]) => [[x0, y0, z0], [x1, y0, z0], [x0, y1, z0], [x1, y1, z0], [x0, y0, z1], [x1, y0, z1], [x0, y1, z1], [x1, y1, z1]];
   const box = (...b) => ({ box: b, verts: boxVerts(b) });
   const prism = profile => ({ verts: profile.flatMap(([x, z]) => [[x, -W, z], [x, W, z]]) });   // Profil in x-z über die ganze Breite
   const stairs = (x0, n, run, rise, y0, y1, down) => Array.from({ length: n }, (_, i) =>
     box(x0 + i * run, x0 + (i + 1) * run, y0, y1, 0, (down ? n - i : i + 1) * rise));
   const tilt = (x0, x1, side, h) => ({ tilt: [x0, x1, side, h], verts: [x0, x1].flatMap(x => [[x, -W, 0], [x, W, 0], [x, side * W, h]]) });   // side +1: links hoch
+  const ball = (x, y, r, density) => ({ ball: [x, y, r, density], verts: boxVerts([x - r, x + r, y - r, y + r, 0, 2 * r]) });
   const pole = (x, y, r, h) => ({ pole: [x, y, r, h], verts: boxVerts([x - r, x + r, y - r, y + r, 0, h]) });
   const slalom = [];   // Seite je Stange: +1 links (y > 0). Falsche Seite beendet den Lauf an dieser Stange.
   // Masse in runden Zahlen: Stufen 5 cm hoch, Längen auf 10 cm. Mit LEAD und GAP ergibt das genau 50 m.
@@ -75,13 +76,10 @@ const COURSE = (() => {
     { name: 'Bumps', len: 4, build: x => [0, 2].map(d => prism([[x + d, 0], [x + d + 0.4, 0.1], [x + d + 1, 0.15], [x + d + 1.6, 0.1], [x + d + 2, 0]])) },
     // 2. Zwei tiefe Leisten zum Überspringen, 10 cm hoch, 1 m auseinander. Massiv, sonst kriechen kleine Kreaturen darunter durch.
     { name: 'Bars', len: 1.2, build: x => [0.1, 1.1].map(c => prism([[x + c - 0.1, 0], [x + c, 0.1], [x + c + 0.1, 0]])) },
-    // 3. Zwei Treppen, erst links, dann rechts, 2 m auseinander: je 3 Stufen à 25 cm und 5 cm hinauf, 50 cm oben,
-    //    3 hinunter. Jede reicht 50 cm über die Mitte. Daneben ein Block gleicher Höhe (15 cm) mit senkrechter Wand.
-    { name: 'Stairs', len: 6, build: x0 => [0, 1].flatMap(k => {
-      const x = x0 + k * 4, [sy0, sy1] = k % 2 ? [-W, LAP] : [-LAP, W], [by0, by1] = k % 2 ? [LAP, W] : [-W, -LAP];
-      return [...stairs(x, 3, 0.25, 0.05, sy0, sy1, false), box(x + 0.75, x + 1.25, sy0, sy1, 0, 0.15),
-        ...stairs(x + 1.25, 3, 0.25, 0.05, sy0, sy1, true), box(x, x + 2, by0, by1, 0, 0.15)];
-    }) },
+    // 3. Zwölf lose Kugeln in vier Reihen, 1,5 m auseinander und gegeneinander versetzt: Radius 10, 15 oder 20 cm,
+    //    leicht (Dichte 30) oder schwer (300), jede Kombination zweimal. Die Kreatur schiebt sie weg.
+    { name: 'Balls', len: 6, build: x => [0, 1, 2, 3].flatMap(c => (c % 2 ? [-1, 1, c === 1 ? -2.5 : 2.5] : [-2, 0, 2]).map((y, k) =>
+      ball(x + 0.75 + c * 1.5, y, [0.1, 0.15, 0.2][(c * 3 + k) % 3], (c * 3 + k) % 2 ? 300 : 30))) },
     // 4. Links 6 Stufen à 20 cm und 5 cm hinauf auf 30 cm, Plattform 1,4 m, rechts 6 Stufen hinunter.
     //    Beide Treppen reichen 50 cm über die Mitte, der Rest daneben ist Block mit Wand.
     { name: 'Staircase', len: 3.8, build: x => [...stairs(x, 6, 0.2, 0.05, -LAP, W, false), box(x, x + 1.2, -W, -LAP, 0, 0.3),
@@ -193,6 +191,7 @@ const poleMat = new THREE.MeshLambertMaterial({ map: stripeTex });
 for (const leg of COURSE.legs) for (const [pi, part] of leg.parts.entries()) {
   const meshes = part.pole
     ? [Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 12).rotateX(Math.PI / 2), poleMat))]
+    : part.ball ? [new THREE.Mesh(new THREE.SphereGeometry(part.ball[2], 24, 16).rotateX(Math.PI / 2).translate(part.ball[0], part.ball[1], part.ball[2]), new THREE.MeshLambertMaterial({ color: token(part.ball[3] > 100 ? '--balls-side' : '--balls-top') }))]
     : split(new ConvexGeometry(part.verts.map(v => new THREE.Vector3(...v)))).map(([k, g]) => new THREE.Mesh(g, matsFor(leg.name)[k === 'top' && pi % 2 ? 'top2' : k]));
   if (part.pole) meshes[0].position.set(part.pole[0], part.pole[1], part.pole[3] / 2);
   for (const mesh of meshes) {

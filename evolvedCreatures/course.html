@@ -14,8 +14,13 @@
     --surface: #FCFBF7;
     --ink: #26251F;
     --ink-2: #5E5B52;
-    --coral-top: #FFB4A0;
-    --coral-side: #E2614D;
+    --coral-side: #E2614D;   /* Streifen der Slalomstangen */
+    /* Ein Farbpaar pro Hindernis: Lauffläche leuchtend, Seite gedeckt. Keine Knotenfarbe, damit Glieder sich abheben. */
+    --bumps-top: #FF8A6B;     --bumps-side: #B9533D;
+    --bars-top: #B79BFF;      --bars-side: #6A52B8;
+    --stairs-top: #FF77B4;    --stairs-side: #B44379;
+    --wedges-top: #C9F25A;    --wedges-side: #7F9E2C;
+    --staircase-top: #5EE3E8; --staircase-side: #2B979C;
     --mono: ui-monospace, "SF Mono", Menlo, monospace;
   }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--horizon); color: var(--ink); font: 13px/1.45 system-ui, -apple-system, sans-serif; }
@@ -146,16 +151,28 @@ floor.receiveShadow = true;
 scene.add(floor);
 
 // ---- Parcours
-// Koralle: Laufflächen hell, Seiten dunkel, so liest man Stufen auch von schräg oben. Jedes Hindernis
-// verschiebt den Ton ein wenig (vorne pfirsich, hinten rosa), Teile eines Hindernisses wechseln leicht in der Helligkeit.
-const courseMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-const TOP = new THREE.Color(token('--coral-top')), SIDE = new THREE.Color(token('--coral-side'));
-function shaded(geo, hue, light) {
-  const top = TOP.clone().offsetHSL(hue, 0, light), side = SIDE.clone().offsetHSL(hue, 0, light);
-  const n = geo.attributes.normal, c = new Float32Array(n.count * 3);
-  for (let i = 0; i < n.count; i++) (n.getZ(i) > 0.5 ? top : side).toArray(c, i * 3);
-  geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  return geo;
+// Jedes Hindernis hat sein Farbpaar. Die Laufflächen (Normalen nach oben, dort berührt die Kreatur das Hindernis)
+// leuchten leicht von selbst, die Seiten sind gedeckt. Dafür wird jeder Körper in Ober- und Seitenflächen geteilt.
+const mats = {};
+const matsFor = name => mats[name] ??= (() => {
+  const top = new THREE.Color(token(`--${name.toLowerCase()}-top`));
+  // Zwei Leuchtstärken im Wechsel, sonst verschmelzen gleich hohe Stufen von oben zu einer Fläche.
+  return { top: new THREE.MeshLambertMaterial({ color: top, emissive: top, emissiveIntensity: 0.3 }),
+    top2: new THREE.MeshLambertMaterial({ color: top, emissive: top, emissiveIntensity: 0.12 }),
+    side: new THREE.MeshLambertMaterial({ color: token(`--${name.toLowerCase()}-side`) }) };
+})();
+function split(geo) {
+  const p = geo.attributes.position.array, n = geo.attributes.normal.array, parts = { top: [[], []], side: [[], []] };
+  for (let t = 0; t < p.length; t += 9) {
+    const [pos, nor] = parts[n[t + 2] > 0.5 ? 'top' : 'side'];
+    pos.push(...p.slice(t, t + 9)); nor.push(...n.slice(t, t + 9));
+  }
+  return Object.entries(parts).filter(([, [pos]]) => pos.length).map(([k, [pos, nor]]) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    return [k, g];
+  });
 }
 // Slalomstangen: gestreift wie Torstangen, Koralle und Weiss im 10-cm-Takt.
 const stripes = document.createElement('canvas');
@@ -166,14 +183,15 @@ const stripeTex = new THREE.CanvasTexture(stripes);
 stripeTex.magFilter = THREE.NearestFilter;
 stripeTex.colorSpace = THREE.SRGBColorSpace;
 const poleMat = new THREE.MeshLambertMaterial({ map: stripeTex });
-for (const [li, leg] of COURSE.entries()) for (const [pi, verts] of leg.parts.entries()) {
-  let mesh;
-  if (leg.name === 'Slalom') {
-    mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 12).rotateX(Math.PI / 2), poleMat);
-    mesh.position.set(verts[0][0] - 0.025, 0, 0.25);
-  } else mesh = new THREE.Mesh(shaded(new ConvexGeometry(verts.map(v => new THREE.Vector3(...v))), (li - 2.5) * -0.012, pi % 2 ? 0.025 : 0), courseMat);
+for (const leg of COURSE) for (const [pi, verts] of leg.parts.entries()) {
+  const meshes = leg.name === 'Slalom'
+    ? [Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 12).rotateX(Math.PI / 2), poleMat))]
+    : split(new ConvexGeometry(verts.map(v => new THREE.Vector3(...v)))).map(([k, g]) => new THREE.Mesh(g, matsFor(leg.name)[k === 'top' && pi % 2 ? 'top2' : k]));
+  if (leg.name === 'Slalom') meshes[0].position.set(verts[0][0] - 0.025, 0, 0.25);
+  for (const mesh of meshes) {
   mesh.castShadow = mesh.receiveShadow = true;
   scene.add(mesh);
+  }
 }
 // Linien am Boden: Start, Ziel (Schachmuster), Bahnränder, Slalomweg.
 const flat = (x0, x1, y0, y1, mat) => {

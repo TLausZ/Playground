@@ -170,7 +170,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const STORE = 'evolvedCreatures.v12';                       // derselbe Schlüssel wie in index.html
+const STORE = 'evolvedCreatures.v13';                       // derselbe Schlüssel wie in index.html
 const COLS = ['best', 'mean', 'metres', 'limbs', 'joints', 'types', 'net', 'island', 'ms'];
 const ISLAND_COLORS = ['--node-0', '--node-1', '--node-2', '--node-3', '--best', '--mean'];
 const RUN_COLORS = ['--best', '--node-0', '--node-1', '--node-2', '--node-3'];
@@ -209,19 +209,19 @@ const COURSE = (() => {
       return [...stairs(x, 3, 0.25, 0.05, sy0, sy1, false), box(x + 0.75, x + 1.25, sy0, sy1, 0, 0.15),
         ...stairs(x + 1.25, 3, 0.25, 0.05, sy0, sy1, true), box(x, x + 2, by0, by1, 0, 0.15)];
     }) },
-    // 4. Fünf Slalomstangen, 1,25 m auseinander, 2,5 cm Radius, 50 cm hoch.
-    { name: 'Slalom', len: 5, build: x0 => [0, 1, 2, 3, 4].map(i => {
-      slalom.push({ x: x0 + i * 1.25, side: i % 2 ? -1 : 1 });
-      return pole(x0 + i * 1.25, 0, 0.025, 0.5);
-    }) },
+    // 4. Links 6 Stufen à 20 cm und 5 cm hinauf auf 30 cm, Plattform 1,4 m, rechts 6 Stufen hinunter.
+    //    Beide Treppen reichen 50 cm über die Mitte, der Rest daneben ist Block mit Wand.
+    { name: 'Staircase', len: 3.8, build: x => [...stairs(x, 6, 0.2, 0.05, -LAP, W, false), box(x, x + 1.2, -W, -LAP, 0, 0.3),
+      box(x + 1.2, x + 2.6, -W, W, 0, 0.3), ...stairs(x + 2.6, 6, 0.2, 0.05, -W, LAP, true), box(x + 2.6, x + 3.8, LAP, W, 0, 0.3)] },
     // 5. Vier Keile hintereinander, je 1 m lang, seitlich geneigt über die ganze Breite: abwechselnd links und
     //    rechts 30 cm hoch, an der anderen Seite 0. In der Bahnmitte sind alle 15 cm hoch: dort eine Stufe am
     //    Anfang und am Ende, dazwischen wechselt nur die Neigung.
     { name: 'Wedges', len: 4, build: x => [0, 1, 2, 3].map(i => tilt(x + i, x + i + 1, i % 2 ? -1 : 1, 0.3)) },
-    // 6. Links 6 Stufen à 20 cm und 5 cm hinauf auf 30 cm, Plattform 1,4 m, rechts 6 Stufen hinunter.
-    //    Beide Treppen reichen 50 cm über die Mitte, der Rest daneben ist Block mit Wand.
-    { name: 'Staircase', len: 3.8, build: x => [...stairs(x, 6, 0.2, 0.05, -LAP, W, false), box(x, x + 1.2, -W, -LAP, 0, 0.3),
-      box(x + 1.2, x + 2.6, -W, W, 0, 0.3), ...stairs(x + 2.6, 6, 0.2, 0.05, -W, LAP, true), box(x + 2.6, x + 3.8, LAP, W, 0, 0.3)] },
+    // 6. Fünf Slalomstangen, 1,25 m auseinander, 2,5 cm Radius, 50 cm hoch.
+    { name: 'Slalom', len: 5, build: x0 => [0, 1, 2, 3, 4].map(i => {
+      slalom.push({ x: x0 + i * 1.25, side: i % 2 ? -1 : 1 });
+      return pole(x0 + i * 1.25, 0, 0.025, 0.5);
+    }) },
   ];
   let x = LEAD;
   const legs = OBSTACLES.map(o => { const leg = { name: o.name, x0: x, x1: x + o.len, parts: o.build(x) }; x += o.len + GAP; return leg; });

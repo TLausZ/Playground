@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evolved Creatures Course</title>
+<style>
+  /* Tokens aus DESIGN.md */
+  :root {
+    --sky: #5BB8F5;
+    --horizon: #D9EEFB;
+    --floor-light: #FBF8F0;
+    --floor-dark: #E2DACA;
+    --surface: #FCFBF7;
+    --ink: #26251F;
+    --ink-2: #5E5B52;
+    --course-top: #CFC9BC;
+    --course-side: #8F897C;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--horizon); color: var(--ink); font: 13px/1.45 system-ui, -apple-system, sans-serif; }
+  canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+  #legs { position: absolute; top: 12px; left: 12px; margin: 0; padding: 8px 0; list-style: none; background: var(--surface); border: 1px solid var(--ink-2); border-radius: 4px; }
+  #legs button { display: block; width: 100%; padding: 2px 12px; border: 0; background: none; color: var(--ink); font: 12px var(--mono); text-align: left; cursor: pointer; }
+  #legs button:hover, #legs button.on { background: var(--ink); color: var(--surface); }
+  #fly { position: absolute; top: 12px; right: 12px; padding: 4px 12px; border: 1px solid var(--ink-2); border-radius: 4px; background: var(--surface); color: var(--ink); font: 13px system-ui, sans-serif; cursor: pointer; }
+  #fly:hover, #fly[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+  #help { position: absolute; left: 12px; bottom: 12px; width: 22px; height: 22px; border: 1px solid var(--ink-2); border-radius: 50%; background: var(--surface); color: var(--ink-2); font: 12px/20px system-ui, sans-serif; text-align: center; cursor: help; }
+  #help span { display: none; position: absolute; left: 0; bottom: 30px; width: 260px; padding: 12px; border: 1px solid var(--ink-2); border-radius: 4px; background: var(--surface); text-align: left; line-height: 1.4; }
+  #help:hover span, #help:focus span { display: block; }
+</style>
+</head>
+<body>
+<ol id="legs"></ol>
+<button id="fly" type="button" aria-pressed="false">Fly</button>
+<div id="help" tabindex="0">?<span>Drag to orbit, right-drag to pan, scroll to zoom. W A S D move, Q and E down and up. Keys 0 to 7 jump to start, obstacles and finish. Fly runs the camera along the course; Space toggles it. The dashed line is the slalom path: passing a pole on the wrong side fails the run.</span></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.166.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.166.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+
+//<course>
+// Parcours entlang +x, Start bei x = 0, Bahn von y = -1.5 bis 1.5. z oben, Meter, Massstab der Kreaturen.
+// Jedes Teil ist ein konvexer Körper aus Eckpunkten: so wird es in MuJoCo ein mesh-Geom und in Three.js
+// eine ConvexGeometry, aus derselben Liste.
+const W = 1.5;   // halbe Bahnbreite
+const box = (x0, x1, y0, y1, z0, z1) => [[x0, y0, z0], [x1, y0, z0], [x0, y1, z0], [x1, y1, z0], [x0, y0, z1], [x1, y0, z1], [x0, y1, z1], [x1, y1, z1]];
+const prism = (profile, y0, y1) => profile.flatMap(([x, z]) => [[x, y0, z], [x, y1, z]]);   // Profil in x-z, über die Breite gezogen
+const stairs = (x0, n, run, rise, y0, y1, down) => Array.from({ length: n }, (_, i) =>
+  down ? box(x0 + i * run, x0 + (i + 1) * run, y0, y1, 0, (n - i) * rise) : box(x0 + i * run, x0 + (i + 1) * run, y0, y1, 0, (i + 1) * rise));
+
+function buildCourse() {
+  const legs = [], add = (name, x0, x1, parts) => legs.push({ name, x0, x1, parts });
+  // 1. Zwei flache Buckel über die ganze Breite.
+  const hump = x => prism([[x, 0], [x + 0.3, 0.08], [x + 0.8, 0.14], [x + 1.3, 0.08], [x + 1.6, 0]], -W, W);
+  add('Bumps', 1.5, 4.7, [hump(1.5), hump(3.1)]);
+  // 2. Zwei tiefe Leisten zum Überspringen, massiv (sonst kriechen kleine Kreaturen darunter durch).
+  const bar = x => prism([[x - 0.08, 0], [x, 0.12], [x + 0.08, 0]], -W, W);
+  add('Bars', 5.6, 6.8, [bar(5.7), bar(6.7)]);
+  // 3. Vier Treppen, abwechselnd links und rechts. Daneben ein Block gleicher Höhe mit senkrechter Wand.
+  const stairsLeg = [];
+  for (let k = 0; k < 4; k++) {
+    const x = 8 + k * 2, left = k % 2 === 0, [sy0, sy1] = left ? [0, W] : [-W, 0], [by0, by1] = left ? [-W, 0] : [0, W];
+    stairsLeg.push(...stairs(x, 3, 0.2, 0.06, sy0, sy1, false), box(x + 0.6, x + 1.0, sy0, sy1, 0, 0.18),
+      ...stairs(x + 1.0, 3, 0.2, 0.06, sy0, sy1, true), box(x, x + 1.6, by0, by1, 0, 0.18));
+  }
+  add('Stairs', 8, 15.6, stairsLeg);
+  // 4. Fünf Slalomstangen. Achteckige Säulen, 2,5 cm Radius, 50 cm hoch.
+  const pole = x => Array.from({ length: 8 }, (_, i) => [x + 0.025 * Math.cos(i * Math.PI / 4), 0.025 * Math.sin(i * Math.PI / 4)])
+    .flatMap(([px, py]) => [[px, py, 0], [px, py, 0.5]]);
+  add('Slalom', 16.4, 22.4, SLALOM.map(p => pole(p.x)));
+  // 5. Zwei Keile: Rampe hinauf, hinten senkrechte Kante.
+  const wedge = x => prism([[x, 0], [x + 1.2, 0.15], [x + 1.2, 0]], -W, W);
+  add('Wedges', 23, 26, [wedge(23), wedge(24.8)]);
+  // 6. Treppe hinauf links, Plattform, Treppe hinunter rechts. Die anderen Hälften sind Block mit Wand.
+  add('Staircase', 27.5, 30.5, [...stairs(27.5, 5, 0.2, 0.06, 0, W, false), box(27.5, 28.5, -W, 0, 0, 0.3),
+    box(28.5, 29.5, -W, W, 0, 0.3),
+    ...stairs(29.5, 5, 0.2, 0.06, -W, 0, true), box(29.5, 30.5, 0, W, 0, 0.3)]);
+  return legs;
+}
+// Slalom: auf welcher Seite jede Stange passiert werden muss (+1 links, y > 0). Wer an einer Stange auf der
+// falschen Seite vorbeikommt, scheidet aus; der Fortschritt zählt dann nur bis zu dieser Stange.
+const SLALOM = [17, 18.2, 19.4, 20.6, 21.8].map((x, i) => ({ x, side: i % 2 ? -1 : 1 }));
+const START = 0, FINISH = 32;
+const COURSE = buildCourse();
+//</course>
+
+// ---- Szene wie index.html, z oben.
+const token = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(token('--horizon'), 20, 70);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 300);
+camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI / 2 - 0.02;
+controls.screenSpacePanning = false;
+
+const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false,
+  uniforms: { top: { value: new THREE.Color(token('--sky')) }, bottom: { value: new THREE.Color(token('--horizon')) } },
+  vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform vec3 top; uniform vec3 bottom; varying vec3 d;
+    void main() { gl_FragColor = vec4(mix(bottom, top, smoothstep(0.0, 0.22, normalize(d).z)), 1.0);
+    #include <colorspace_fragment>
+    }`,
+}));
+scene.add(sky);
+scene.add(new THREE.HemisphereLight(0xffffff, token('--floor-dark'), 1.5));
+const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 1024);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 4, bottom: -4, near: 1, far: 40 });
+sun.shadow.bias = -0.0005;
+sun.position.set(FINISH / 2 - 6, -8, 14);
+sun.target.position.set(FINISH / 2, 0, 0);
+// Schattenkamera schaut schräg von oben; ihr Rechteck soll längs der Bahn liegen.
+sun.shadow.camera.up.set(1, 0, 0);
+scene.add(sun, sun.target);
+
+const tile = document.createElement('canvas');
+tile.width = tile.height = 2;
+const tctx = tile.getContext('2d');
+[[0, 0, '--floor-light'], [1, 1, '--floor-light'], [1, 0, '--floor-dark'], [0, 1, '--floor-dark']]
+  .forEach(([x, y, n]) => { tctx.fillStyle = token(n); tctx.fillRect(x, y, 1, 1); });
+const checker = new THREE.CanvasTexture(tile);
+checker.wrapS = checker.wrapT = THREE.RepeatWrapping;
+checker.repeat.set(200, 200);
+checker.magFilter = THREE.NearestFilter;
+checker.anisotropy = renderer.capabilities.getMaxAnisotropy();
+checker.colorSpace = THREE.SRGBColorSpace;
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLambertMaterial({ map: checker }));
+floor.receiveShadow = true;
+scene.add(floor);
+
+// ---- Parcours
+// Laufflächen hell, Seiten dunkel, wie Tritt und Setzstufe; so liest man die Stufen auch von schräg oben.
+const courseMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+const poleMat = new THREE.MeshLambertMaterial({ color: token('--ink-2') });
+const top = new THREE.Color(token('--course-top')), side = new THREE.Color(token('--course-side'));
+function shaded(geo) {
+  const n = geo.attributes.normal, c = new Float32Array(n.count * 3);
+  for (let i = 0; i < n.count; i++) (n.getZ(i) > 0.5 ? top : side).toArray(c, i * 3);
+  geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return geo;
+}
+for (const leg of COURSE) for (const verts of leg.parts) {
+  const geo = new ConvexGeometry(verts.map(v => new THREE.Vector3(...v))), isPole = leg.name === 'Slalom';
+  const mesh = new THREE.Mesh(isPole ? geo : shaded(geo), isPole ? poleMat : courseMat);
+  mesh.castShadow = mesh.receiveShadow = true;
+  scene.add(mesh);
+}
+// Linien am Boden: Start, Ziel (Schachmuster), Bahnränder, Slalomweg.
+const flat = (x0, x1, y0, y1, mat) => {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), mat);
+  m.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0.002);
+  m.receiveShadow = true;
+  scene.add(m);
+};
+const ink = new THREE.MeshLambertMaterial({ color: token('--ink') });
+flat(START - 0.03, START + 0.03, -W, W, ink);
+for (const y of [-W, W]) flat(START, FINISH, y - 0.015, y + 0.015, ink);
+const fin = document.createElement('canvas');
+fin.width = 2; fin.height = 24;
+const fctx = fin.getContext('2d');
+for (let i = 0; i < 24; i++) for (let j = 0; j < 2; j++) { fctx.fillStyle = (i + j) % 2 ? token('--ink') : token('--surface'); fctx.fillRect(j, i, 1, 1); }
+const finTex = new THREE.CanvasTexture(fin);
+finTex.magFilter = THREE.NearestFilter;
+finTex.colorSpace = THREE.SRGBColorSpace;
+flat(FINISH, FINISH + 0.25, -W, W, new THREE.MeshLambertMaterial({ map: finTex }));
+// Slalomweg: gestrichelte Linie, die jede Stange auf der verlangten Seite umrundet.
+const path = [new THREE.Vector3(SLALOM[0].x - 1, 0, 0.004)];
+for (const p of SLALOM) path.push(new THREE.Vector3(p.x, p.side * 0.45, 0.004));
+path.push(new THREE.Vector3(SLALOM.at(-1).x + 1, 0, 0.004));
+const curve = new THREE.CatmullRomCurve3(path);
+const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(120)),
+  new THREE.LineDashedMaterial({ color: token('--ink-2'), dashSize: 0.12, gapSize: 0.08 }));
+line.computeLineDistances();
+scene.add(line);
+
+// ---- Kamera: Abschnitte anspringen, durchfliegen, WASD
+const STOPS = [{ name: 'Start', x0: START - 1, x1: START + 1 }, ...COURSE, { name: 'Finish', x0: FINISH - 1, x1: FINISH + 1 }];
+const goal = { target: null, pos: null };
+function jump(i) {
+  const s = STOPS[i], cx = (s.x0 + s.x1) / 2, len = Math.max(2.5, s.x1 - s.x0);
+  goal.target = new THREE.Vector3(cx, 0, 0.1);
+  goal.pos = new THREE.Vector3(cx - len * 0.55, -len * 0.9 - 1.2, len * 0.45 + 0.6);
+  setFly(false);
+  for (const [k, b] of [...$legs.children].entries()) b.firstChild.classList.toggle('on', k === i);
+}
+const $legs = document.getElementById('legs');
+STOPS.forEach((s, i) => {
+  const li = document.createElement('li'), b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = `${i} ${s.name}`;
+  b.onclick = () => jump(i);
+  li.append(b);
+  $legs.append(li);
+});
+let flying = false, flyX = START - 1;
+const $fly = document.getElementById('fly');
+function setFly(on) {
+  flying = on;
+  $fly.setAttribute('aria-pressed', on);
+  if (on) { goal.target = goal.pos = null; flyX = Math.max(START - 1, Math.min(controls.target.x, FINISH)); if (flyX >= FINISH) flyX = START - 1; }
+}
+$fly.onclick = () => setFly(!flying);
+
+const held = new Set();
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (/^[0-7]$/.test(k)) jump(+k);
+  else if (k === ' ') { e.preventDefault(); setFly(!flying); }
+  else if ('wasdqe'.includes(k)) { held.add(k); goal.target = goal.pos = null; }
+});
+addEventListener('keyup', e => held.delete(e.key.toLowerCase()));
+addEventListener('blur', () => held.clear());
+controls.addEventListener('start', () => { goal.target = goal.pos = null; });
+
+camera.position.set(-3.5, -6, 3);
+controls.target.set(2, 0, 0);
+jump(0);
+
+new ResizeObserver(() => {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}).observe(document.body);
+
+const fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
+let last = performance.now();
+renderer.setAnimationLoop(now => {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (held.size) {
+    camera.getWorldDirection(fwd); fwd.z = 0; fwd.normalize();
+    right.set(fwd.y, -fwd.x, 0);
+    move.set(0, 0, 0);
+    if (held.has('w')) move.add(fwd); if (held.has('s')) move.sub(fwd);
+    if (held.has('d')) move.add(right); if (held.has('a')) move.sub(right);
+    if (held.has('e')) move.z += 1; if (held.has('q')) move.z -= 1;
+    move.multiplyScalar(3 * dt);
+    camera.position.add(move); controls.target.add(move);
+    if (camera.position.z < 0.05) { const lift = 0.05 - camera.position.z; camera.position.z += lift; controls.target.z += lift; }
+  }
+  if (flying) {
+    flyX += 1.6 * dt;
+    if (flyX > FINISH + 1) setFly(false);
+    goal.target = new THREE.Vector3(flyX + 1.5, 0, 0.15);
+    goal.pos = new THREE.Vector3(flyX - 1.2, -1.6, 0.9);
+  }
+  if (goal.target) {
+    const a = flying ? 0.12 : 0.08;
+    controls.target.lerp(goal.target, a); camera.position.lerp(goal.pos, a);
+    if (!flying && camera.position.distanceTo(goal.pos) < 0.01) goal.target = goal.pos = null;
+  }
+  controls.update();
+  sky.position.copy(camera.position);
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

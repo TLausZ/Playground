@@ -152,7 +152,7 @@
   <header><h1 data-help="Each limb type has its own small network, and every limb of that type runs a copy. Circles show the live values of the first such limb of the champion. Inputs on the left: its own joint angle, the angle of its parent joint, ground contact, the tilt of the body, the rhythm and a constant bias. Then three neurons, each with a loop to itself, and the target angle on the right. Lines are weights, dark for positive, dashed red for negative, thicker for stronger. The grey dashed line is the rhythm passed straight to the target.">Network</h1></header>
   <div id="nets"></div>
 </aside>
-<main id="view"><span id="viewhelp" data-help="Drag to orbit the camera, scroll to zoom. Keys: A and D orbit, W and S tilt, R resets the view, H shows or hides the panels, Space pauses."></span><button id="ntoggle" type="button" title="Show or hide the network" aria-controls="netpanel" aria-expanded="true">&lsaquo;</button><button id="ptoggle" type="button" title="Show or hide the dashboard" aria-controls="panel" aria-expanded="true">&rsaquo;</button></main>
+<main id="view"><span id="viewhelp" data-help="Drag to orbit the camera, scroll to zoom. Keys: W A S D move the view, R resets it, H shows or hides the panels, Space pauses."></span><button id="ntoggle" type="button" title="Show or hide the network" aria-controls="netpanel" aria-expanded="true">&lsaquo;</button><button id="ptoggle" type="button" title="Show or hide the dashboard" aria-controls="panel" aria-expanded="true">&rsaquo;</button></main>
 <aside id="panel" aria-label="Simulation dashboard">
   <header><h1>Evolved Creatures</h1><span class="btns"><button id="pause" class="btn" type="button" aria-pressed="false">Pause</button><button id="restart" class="btn" type="button">Restart</button></span></header>
   <p id="statusline"><span id="status">loading MuJoCo (11 MB) ...</span></p>
@@ -1480,15 +1480,15 @@ function drawTiles() {
 }
 
 // ---- Tastatur, nach dem Muster des Bitcoin-Visualizers: gehaltene Tasten wirken pro Frame,
-// damit die Bewegung flüssig ist. A/D drehen um den Champion, W/S neigen, R setzt die Ansicht
+// damit die Bewegung flüssig ist. W/A/S/D verschieben die Ansicht, R setzt sie
 // zurück, H klappt die Panels, Leertaste pausiert. Nicht in Feldern und auf Knöpfen, sonst
 // löste die Leertaste dort zusätzlich einen Klick aus.
-const held = new Set(), tapped = new Set(), orbit = new THREE.Spherical();   // tapped: kurz gedrückt, wirkt einmal
+const held = new Set(), tapped = new Set();   // tapped: kurz gedrückt, wirkt einmal
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || /^(input|textarea|select|button|summary)$/i.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
   if ('wasd'.includes(k) && k.length === 1) { held.add(k); tapped.add(k); return; }
-  if (k === 'r') { camera.position.copy(focus).add(CAMERA0); return; }
+  if (k === 'r') { pan.set(0, 0, 0); camera.position.copy(focus).add(CAMERA0); return; }
   if (k === 'h') {
     const open = $('panel').hidden && (!S.net || $('netpanel').hidden);
     setPanel(open);
@@ -1503,21 +1503,20 @@ function steerCamera() {
   if (!held.size && !tapped.size) return;
   const on = k => held.has(k) || tapped.has(k);
   tapped.clear();
-  // Spherical rechnet mit y oben, die Szene mit z oben: hin (x, z, -y), zurück (x, -z, y).
-  v3.copy(camera.position).sub(focus);
-  orbit.setFromVector3(v3.set(v3.x, v3.z, -v3.y));
-  if (on('a')) orbit.theta -= 0.03;
-  if (on('d')) orbit.theta += 0.03;
-  if (on('w')) orbit.phi = Math.max(0.15, orbit.phi - 0.02);
-  if (on('s')) orbit.phi = Math.min(controls.maxPolarAngle, orbit.phi + 0.02);
-  v3.setFromSpherical(orbit);
-  camera.position.copy(focus).add(v3.set(v3.x, -v3.z, v3.y));
+  // W/S fahren in Blickrichtung flach über den Boden, A/D seitlich. Verschoben wird der Versatz `pan` zum
+  // Champion: die Kamera folgt ihm weiter, nur mit Abstand, etwa um vor ihm aufs nächste Hindernis zu schauen.
+  camera.getWorldDirection(v3); v3.z = 0; v3.normalize().multiplyScalar(0.05);   // 5 cm pro Frame, etwa 3 m/s
+  if (on('w')) pan.add(v3);
+  if (on('s')) pan.sub(v3);
+  v3.set(v3.y, -v3.x, 0);                          // rechts von der Blickrichtung
+  if (on('d')) pan.add(v3);
+  if (on('a')) pan.sub(v3);
 }
 
 // ---- Hauptschleife
 startRace(); drawTiles(); drawFitness();
 let last = performance.now(), rateAt = last, rateGen = generation;
-const focus = new THREE.Vector3(0, 0, 0.4), v3 = new THREE.Vector3();
+const focus = new THREE.Vector3(0, 0, 0.4), v3 = new THREE.Vector3(), pan = new THREE.Vector3();
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -1555,7 +1554,7 @@ function frame(now) {
 
   const [x, y] = com(race[0]);
   camera.position.sub(focus);                       // Kamera wandert mit dem Ziel mit
-  v3.set(x, y, 0.4);
+  v3.set(x, y, 0.4).add(pan);
   if (restarted) focus.copy(v3); else focus.lerp(v3, 0.15);   // Champion in der Bildmitte; beim Neustart springen statt zurückfliegen
   camera.position.add(focus);
   steerCamera();

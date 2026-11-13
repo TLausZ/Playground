@@ -80,6 +80,13 @@ history tile in the panel.
 
 ![The statistics page after 292 generations: fitness with every new champion, the band of champions with the genotype of the latest, the islands and the body of the champion](screenshot-stats.webp)
 
+## Long runs
+
+`node scripts/night_run.mjs 8h --runs 4 mutations=3` runs the same evolution
+without a browser, several runs in parallel, and keeps the Mac awake while it
+works. Each run writes a file to `runs/` that the statistics page can load
+under Compare runs.
+
 ## Running it
 
 Double-click `index.html`. It needs a network connection: [Three.js](https://threejs.org/) and the

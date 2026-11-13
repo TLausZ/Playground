@@ -18,6 +18,10 @@ Der Kern schreibt dafür pro Generation eine Zeile in `history` mit den Spalten 
 
 Die Seite zeigt Kacheln, Fitness mit Ereignispunkten, das Champion-Band (ein Abschnitt pro Champion, so breit wie er vorn lag, Farbe nach Insel) mit Steckbrief und Genotyp, die Inseln, den Körperbau und den Netzanteil als kleine Vielfache, das Tempo und den Vergleich mit geladenen Läufen. «Export run» speichert den Lauf als `Evolved Creatures run <Datum>.json`, «Compare runs» lädt bis zu vier solche Dateien; sie gelten als fremde Eingabe, übernommen werden nur Zahlenreihen.
 
+### Lange Läufe ohne Browser
+
+`scripts/night_run.mjs` rechnet dieselbe Evolution headless in Node: Es schneidet den `<core>`-Block aus `index.html`, lädt MuJoCo einmal nach `scripts/.cache/mujoco-node` und schreibt alle 1000 Generationen und am Ende eine Datei im Format von «Export run» nach `runs/` (in `.gitignore`). Aufruf: `node scripts/night_run.mjs 8h --runs 4 --name tuned mutations=3 islands=4`. Einstellungen wie in der URL, `--dir` für einen anderen Ordner. Auf dem Mac hält es das System mit `caffeinate -i` wach, solange es läuft; der Bildschirm darf ausgehen. Im Browser läuft eine Seite dagegen nur, solange ihr Tab sichtbar ist.
+
 ### Offline-Fassung
 
 Ziel ist ein Screensaver, der ohne Server und ohne Internet läuft. `python3 scripts/build_offline.py` erzeugt dafür `Evolved Creatures offline.html` (17 MB): `index.html` mit Three.js, `OrbitControls`, `mujoco.js` und dem WASM als Base64 eingebettet. Ein Startskript macht aus den Modulen Blob-URLs, trägt sie als Importmap ein und legt das WASM in `window.MUJOCO_WASM`. Die Versionen liest das Skript aus der Importmap von `index.html`, die Downloads liegen in `scripts/.cache`. Offline-Datei und Cache stehen in `.gitignore`.

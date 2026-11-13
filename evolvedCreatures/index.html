@@ -183,8 +183,8 @@
   </section>
 
   <section id="coursesec" hidden>
-    <h2 data-help="The 50 m course with its obstacles in their colours. Squares are the creatures on the floor, live: dark the champion, pale its ghosts. The violet line is where the champion's last run ended.">Course</h2>
-    <svg id="track" viewBox="0 0 288 40" role="img" aria-label="Positions of the creatures on the course"></svg>
+    <h2 data-help="The 50 m course seen from above, obstacles in their colours. Dots are where the last 3000 runs ended: grey when time was up, red when the creature left the track or passed a pole on the wrong side, violet at the finish. Squares are the creatures on the floor, live: dark the champion, pale its ghosts. The violet line is where the champion's last run ended.">Course</h2>
+    <svg id="track" viewBox="0 0 288 48" role="img" aria-label="Positions of the creatures on the course"></svg>
   </section>
 
   <section>
@@ -728,6 +728,7 @@ function startEval(g) {
 // passiert (y beim Überqueren ihrer x-Position, zwischen zwei Proben linear geschätzt) oder verlässt der
 // Schwerpunkt die Bahn seitlich, endet die Wertung dort. Am Ziel endet sie auch, jede übrige Sekunde zählt
 // einen Meter dazu, damit die Schnelleren vorne liegen. true heisst: Wertung zu Ende.
+const ENDS = [];
 function courseCheck(job, x, y, step) {
   if (job.px !== undefined) for (const s of COURSE.slalom) {
     if (!(job.px < s.x && x >= s.x)) continue;
@@ -763,6 +764,9 @@ function runEval(job, steps) {
     job.heading = 0;
     d = (job.dist + (job.bonus ?? 0)) * up;
     if (!Number.isFinite(d)) job.dist = 0;
+    // Endpunkte der letzten Bewertungen fürs Dashboard: x, y, Art (0 Zeit um, 1 Abbruch, 2 Ziel).
+    ENDS.push([job.end ?? c.data.subtree_com[3], job.end === undefined ? c.data.subtree_com[4] : job.py, job.end === undefined ? 0 : job.bonus ? 2 : 1]);
+    if (ENDS.length > 3000) ENDS.shift();
   } else {
     const dx = c.data.subtree_com[3] - job.x0, dy = c.data.subtree_com[4] - job.y0;
     d = Math.hypot(dx, dy) * up;
@@ -1175,26 +1179,40 @@ function startRace() {
   if (S.course) drawTrack();
 }
 
-// ---- Parcours im Dashboard: Hindernisse in ihrer Grundfarbe, die Kreaturen als Quadrate wie in «On the
-// floor», der violette Strich ist das Ende des letzten Durchlaufs des Champions (`reach`).
-const TX = x => 4 + Math.min(Math.max(x, 0), COURSE.finish) / COURSE.finish * 280;
+// ---- Parcours im Dashboard, von oben (+x nach rechts, +y nach oben, 1 m = 5,6 px): Hindernisse in ihrer
+// Grundfarbe, die Endpunkte der letzten 3000 Bewertungen (`ENDS`) als blasse Punkte, Abbrüche rot, Ziel violett,
+// die Kreaturen live als Quadrate wie in «On the floor». Der violette Strich ist das Ende des letzten Durchlaufs
+// des Champions (`reach`).
+const TK = 280 / COURSE.finish, clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+const TX = x => 4 + clamp(x, 0, COURSE.finish) * TK, TY = y => 2 + (COURSE.W - clamp(y, -COURSE.W, COURSE.W)) * TK;
 let reach;
 function drawTrack() {
   const svg = $('track');
   if (!svg.firstChild) {
     $('coursesec').hidden = false;
-    const legs = COURSE.legs.map(l => `<rect x="${TX(l.x0)}" y="14" width="${TX(l.x1) - TX(l.x0)}" height="8" style="fill: var(--${l.name === 'Slalom' ? 'coral' : l.name.toLowerCase()}-side)"/>`);
-    const ticks = [0, 10, 20, 30, 40, 50].map(m => `<text x="${TX(m)}" y="37">${m}</text>`);
-    svg.innerHTML = `<line x1="${TX(0)}" x2="${TX(COURSE.finish)}" y1="18" y2="18" style="stroke: var(--rule); stroke-width: 2"/>${legs.join('')}${ticks.join('')}`
-      + `<line id="reach" y1="8" y2="28" visibility="hidden" style="stroke: var(--best); stroke-width: 2"/><g id="marks"></g>`;
+    const W = COURSE.W, parts = COURSE.legs.flatMap(l => l.parts.map(p => {
+      const fill = `style="fill: var(--${l.name === 'Slalom' ? 'coral' : l.name.toLowerCase()}-side)"`;
+      if (p.pole) return `<circle cx="${TX(p.pole[0])}" cy="${TY(p.pole[1])}" r="1.5" ${fill}/>`;
+      const xs = p.verts.map(v => v[0]), ys = p.verts.map(v => v[1]), x0 = Math.min(...xs), y1 = Math.max(...ys);
+      return `<rect x="${TX(x0)}" y="${TY(y1)}" width="${(Math.max(...xs) - x0) * TK}" height="${(y1 - Math.min(...ys)) * TK}" ${fill}/>`;
+    }));
+    const ticks = [0, 10, 20, 30, 40, 50].map(m => `<text x="${TX(m)}" y="46"${m === 50 ? ' style="text-anchor: end"' : ''}>${m}</text>`);
+    svg.innerHTML = `<rect x="${TX(0)}" y="${TY(W)}" width="${COURSE.finish * TK}" height="${2 * W * TK}" style="fill: none; stroke: var(--rule)"/>${parts.join('')}${ticks.join('')}`
+      + `<g id="ends"></g><line id="reach" y1="${TY(W) - 1}" y2="${TY(-W) + 1}" visibility="hidden" style="stroke: var(--best); stroke-width: 2"/><g id="marks"></g>`;
   }
+  drawEnds();
   // Champion zuletzt, damit er oben liegt.
   $('marks').replaceChildren(...race.map(r => {
     r.mark = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    for (const [k, v] of Object.entries({ y: 14.5, width: 7, height: 7, rx: 1.5, opacity: ALPHA[r.level] })) r.mark.setAttribute(k, v);
+    for (const [k, v] of Object.entries({ width: 6, height: 6, rx: 1.5, opacity: ALPHA[r.level] })) r.mark.setAttribute(k, v);
     return r.mark;
   }).reverse());
   if (reach !== undefined) { $('reach').setAttribute('x1', TX(reach)); $('reach').setAttribute('x2', TX(reach)); $('reach').setAttribute('visibility', 'visible'); }
+}
+const END_STYLE = ['fill: var(--ink); fill-opacity: 0.15', 'fill: var(--highlight); fill-opacity: 0.4', 'fill: var(--best)'];
+function drawEnds() {
+  if (!S.course || !$('ends')) return;
+  $('ends').innerHTML = ENDS.map(([x, y, k]) => `<circle cx="${TX(x).toFixed(1)}" cy="${TY(y).toFixed(1)}" r="1.2" style="${END_STYLE[k]}"/>`).join('');
 }
 
 // Schwerpunkt in gedrehten Koordinaten (Laufrichtung = +x).
@@ -1603,7 +1621,7 @@ function frame(now) {
     savedGeneration = generation;
     // ponytail: schreibt jede Generation den ganzen Stand. Bei sehr langen Läufen history ausdünnen.
     try { localStorage.setItem(STORE, JSON.stringify({ settings: S, islands, turn, reseeds, generation, champion, ghosts, history, events, startedAt })); } catch (e) { /* Speicher voll oder gesperrt */ }
-    if (!$('panel').hidden) { drawTiles(); drawFitness(); }
+    if (!$('panel').hidden) { drawTiles(); drawFitness(); drawEnds(); }
   }
   if (!paused && now - rateAt > 5000) {
     $('s-rate').textContent = Math.round((generation - rateGen) / (now - rateAt) * 60000);
@@ -1640,7 +1658,7 @@ function frame(now) {
         m[i * 9 + 6], m[i * 9 + 7], m[i * 9 + 8], p[i * 3 + 2],
         0, 0, 0, 1);
     });
-    if (S.course) r.mark.setAttribute('x', TX(r.c.data.subtree_com[3]) - 3.5);
+    if (S.course) { r.mark.setAttribute('x', TX(r.c.data.subtree_com[3]) - 3); r.mark.setAttribute('y', TY(r.c.data.subtree_com[4]) - 3); }
   }
 
   const [x, y] = com(race[0]);

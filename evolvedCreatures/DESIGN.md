@@ -18,7 +18,7 @@ color:
   mean: "#8f8c84"         # Diagramm: mittlere Fitness, Sollwinkel, Rhythmus im Netz
   w-pos: "#26251F"        # Netz: positive Gewichte und Aktivierungen
   w-neg: "#d55181"        # Netz: negative Gewichte (gestrichelt) und Aktivierungen
-  highlight: "#e34948"    # roter Umriss der Kreatur beim Hover über ihren Namen
+  highlight: "#e34948"    # roter Umriss der Kreatur beim Hover über ihren Namen; in stats.html der pulsierende Punkt vor «live»
 typography:
   body: system-ui, -apple-system, sans-serif
   mono: ui-monospace, "SF Mono", Menlo, monospace  # alle Zahlen
@@ -37,4 +37,4 @@ Die vier Knotenfarben tragen Bedeutung: Ein Glied hat die Farbe des Genom-Knoten
 
 Ghosts tragen dieselben Knotenfarben, zu Weiss hin aufgehellt und halbtransparent, je älter desto blasser. Sie werfen keinen Schatten.
 
-Im Dashboard ist Farbe den Daten vorbehalten. Text ist immer `ink` oder `ink-2`, nie eine Datenfarbe. Die beste Fitness ist violett, weil Violett keine Knotenfarbe ist; die mittlere Fitness und der Sollwinkel sind grau, weil sie Vergleichslinien sind. Flach: keine Schatten und keine Verläufe im UI, 1px-Linien in `rule`. Überschriften der Abschnitte klein, in Versalien und `ink-2`.
+Im Dashboard ist Farbe den Daten vorbehalten. Text ist immer `ink` oder `ink-2`, nie eine Datenfarbe. Die beste Fitness ist violett, weil Violett keine Knotenfarbe ist; die mittlere Fitness und der Sollwinkel sind grau, weil sie Vergleichslinien sind. Flach: keine Schatten und keine Verläufe im UI (einzige Ausnahme: der leuchtende «live»-Punkt in `stats.html`, wie ein «On air»-Zeichen), 1px-Linien in `rule`. Überschriften der Abschnitte klein, in Versalien und `ink-2`.

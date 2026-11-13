@@ -251,6 +251,7 @@ const SPEC = [
   { group: 'Selection', key: 'reseed', label: 'Island restart', help: 'An island that has not improved for this many of its own generations starts over with random creatures, unless it holds the champion. At the right end: never.', def: 100, min: 50, max: 550, step: 50, unit: 'gen' },
   { group: 'Body', key: 'maxLimbs', label: 'Max limbs', help: 'Upper limit of body parts, counting the repeats from chains and mirroring.', def: 10, min: 2, max: 16, step: 1 },
   { group: 'Body', key: 'maxNodes', label: 'Max limb types', help: 'How many different limb types a genome may have. Each type has its own colour.', def: 4, min: 1, max: 4, step: 1 },
+  { group: 'Body', key: 'maxSize', label: 'Max size', help: 'Largest extent of a creature along any axis, as built. A larger one is shrunk as a whole: same body plan, smaller scale, weaker joints. Without a limit, size would always pay off, because joint strength grows with the limbs, and giants would step over the course.', def: 0.6, min: 0.2, max: 2, step: 0.1, unit: 'm' },
   { group: 'Body', key: 'shapes', label: 'Round shapes', help: 'When on, limb types can also be spheres, capsules, cylinders or ellipsoids, and a rare mutation switches the shape. When off, every limb is a box, as in Sims\' creatures.', def: true },
   { group: 'Body', key: 'mirror', label: 'Mirrored connections', help: 'Chance that a new connection attaches a mirrored pair of limbs instead of a single one.', def: 0.5, min: 0, max: 1, step: 0.05, unit: '%' },
   { group: 'Body', key: 'recur', label: 'Max chain length', help: 'How often a limb type may repeat along a chain, as in a tail or a leg with several segments.', def: 3, min: 1, max: 5, step: 1 },
@@ -465,10 +466,10 @@ function lowest(type, s, z) {
 
 function limbXML(G, L, out, parent, pj = -1) {
   const node = G.nodes[L.n];
-  const h = [lerp(0.08, 0.3, node.v[0]), lerp(0.04, 0.2, node.v[1]), lerp(0.04, 0.2, node.v[2])].map(v => v * L.scale);
+  const h = [lerp(0.08, 0.3, node.v[0]), lerp(0.04, 0.2, node.v[1]), lerp(0.04, 0.2, node.v[2])].map(v => v * L.scale * out.k);   // out.k: Massstab der ganzen Kreatur, siehe hatch
   // Ausdehnung e (Halbachsen) und Geom je nach Form. Die Gene bleiben dieselben drei Grössen.
   const shape = node.shape ?? 0, rad = (h[1] + h[2]) / 2;
-  const e = shape === 0 || shape === 4 ? h : shape === 1 ? Array(3).fill((h[0] + h[1] + h[2]) / 3) : [Math.max(h[0], rad + 0.01), rad, rad];
+  const e = shape === 0 || shape === 4 ? h : shape === 1 ? Array(3).fill((h[0] + h[1] + h[2]) / 3) : [Math.max(h[0], rad + 0.01 * out.k), rad, rad];
   const cx = parent ? e[0] : 0;
   out.nodes.push(L.n);
   const range = lerp(0.3, 1.3, node.v[3]);
@@ -575,8 +576,44 @@ const COURSE_XML = (() => {
 // Glieder kollidieren nur mit dem Boden (contype/conaffinity).
 // ponytail: keine Selbstkollision. Glieder können sich durchdringen; dafür gibt es keine
 // Explosionen bei überlappenden Geschwistern und keinen Quetsch-Exploit.
+// Grössenlimit: Ist die grösste Ausdehnung über S.maxSize, wird die Kreatur mit kleinerem Massstab k neu
+// gebaut. Alle Längen in limbXML hängen linear an den Gliedgrössen, also wird sie exakt S.maxSize gross.
+// ponytail: kompiliert zu grosse Kreaturen zweimal; die Ausdehnung vorab aus dem MJCF zu rechnen wäre mehr Code.
 function hatch(G, net = S.net) {
-  const out = { joints: [], nodes: [] }, body = limbXML(G, grow(G), out, null), joints = out.joints;
+  const tree = grow(G);
+  let built = build(G, tree, 1);
+  const size = extent(built);
+  if (size > S.maxSize) { free(built); built = build(G, tree, S.maxSize / size); }
+  const { out, model, data } = built, joints = out.joints;
+  const p = data.geom_xpos, rb = model.geom_rbound;
+  let low = Infinity;
+  const limbs = out.nodes.length;   // Geoms 1..limbs; dahinter liegt der Parcours
+  for (let i = 1; i <= limbs; i++) low = Math.min(low, p[i * 3 + 2] - rb[i]);
+  for (const j of joints) { j.type = model.geom_type[j.geom]; j.size = Array.from(model.geom_size.subarray(j.geom * 3, j.geom * 3 + 3)); }
+  const J = joints.length;
+  // x, h, u: letzte Eingänge, Neuronen und Steuersignale pro Gelenk, auch für die Anzeige.
+  const c = { net, model, data, joints, nodes: out.nodes, freq: lerp(0.5, 2.5, G.v[0]), z0: 0.02 - low, step: 0, limbs,
+    x: new Float64Array(J * NI), h: new Float64Array(J * NH), u: new Float64Array(J), netSum: 0, rhySum: 0 };
+  reset(c);
+  return c;
+}
+
+// Grösste Ausdehnung über die drei Weltachsen, aus Lage, Drehung und Grösse jedes Glieds.
+// Zeile a von geom_xmat sind die Anteile der Weltachse a an den lokalen Achsen, wie bei `lowest`.
+function extent({ out, model, data }) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], p = data.geom_xpos, m = data.geom_xmat;
+  for (let i = 1; i <= out.nodes.length; i++) {
+    const s = model.geom_size.subarray(i * 3, i * 3 + 3), type = model.geom_type[i];
+    for (let a = 0; a < 3; a++) {
+      const r = lowest(type, s, m.subarray(i * 9 + a * 3, i * 9 + a * 3 + 3));
+      lo[a] = Math.min(lo[a], p[i * 3 + a] - r); hi[a] = Math.max(hi[a], p[i * 3 + a] + r);
+    }
+  }
+  return Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+}
+
+function build(G, tree, k) {
+  const out = { joints: [], nodes: [], k }, body = limbXML(G, tree, out, null), joints = out.joints;
   const xml = `<mujoco>
   <compiler angle="radian"/>
   <option timestep="${DT}" integrator="implicitfast"/>
@@ -596,17 +633,7 @@ function hatch(G, net = S.net) {
 </mujoco>`;
   const model = mujoco.MjModel.from_xml_string(xml), data = new mujoco.MjData(model);
   mujoco.mj_forward(model, data);
-  const p = data.geom_xpos, rb = model.geom_rbound;
-  let low = Infinity;
-  const limbs = out.nodes.length;   // Geoms 1..limbs; dahinter liegt der Parcours
-  for (let i = 1; i <= limbs; i++) low = Math.min(low, p[i * 3 + 2] - rb[i]);
-  for (const j of joints) { j.type = model.geom_type[j.geom]; j.size = Array.from(model.geom_size.subarray(j.geom * 3, j.geom * 3 + 3)); }
-  const J = joints.length;
-  // x, h, u: letzte Eingänge, Neuronen und Steuersignale pro Gelenk, auch für die Anzeige.
-  const c = { net, model, data, joints, nodes: out.nodes, freq: lerp(0.5, 2.5, G.v[0]), z0: 0.02 - low, step: 0, limbs,
-    x: new Float64Array(J * NI), h: new Float64Array(J * NH), u: new Float64Array(J), netSum: 0, rhySum: 0 };
-  reset(c);
-  return c;
+  return { out, model, data };
 }
 
 function reset(c) {
@@ -842,7 +869,7 @@ let startedAt = new Date().toISOString();
 try {
   if (resetRequested) localStorage.removeItem(STORE);
   const saved = JSON.parse(localStorage.getItem(STORE));
-  if (saved && JSON.stringify(cleanSettings({ course: false, ...saved.settings })) === JSON.stringify(S)   // ältere Läufe ohne «course» liefen auf freier Fläche
+  if (saved && JSON.stringify(cleanSettings({ course: false, maxSize: 2, ...saved.settings })) === JSON.stringify(S)   // ältere Läufe: freie Fläche, ohne Grössenlimit
       && saved.islands.length === ISLANDS && saved.islands.every(i => i.pop.length === POP)) {
     ({ islands, turn, reseeds, generation, champion, ghosts, history } = saved);
     events = saved.events ?? [];

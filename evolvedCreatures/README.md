@@ -44,7 +44,8 @@ side ends the run at that point. `course.html` lets you fly through the course
 on its own. Switch Course off under Settings for the open checkerboard.
 
 With Jump on, creatures evolve to jump instead: fitness is the greatest height
-of their lowest point above the floor, on the open checkerboard.
+of their lowest point above the floor. On the course, jump height adds a
+small bonus to the progress towards the finish.
 Max size, 60 cm by default, shrinks larger creatures as a whole, otherwise a
 giant would step over every obstacle.
 

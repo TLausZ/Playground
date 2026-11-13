@@ -22,7 +22,7 @@ color:
   coral-side: "#E2614D"   # Parcours: Streifen der Slalomstangen
   bumps: ["#B79BFF", "#FF8A6B"]      # Parcours, je Hindernis [Lauffläche, Seite]
   bars: ["#FF77B4", "#B79BFF"]
-  stairs: ["#C9F25A", "#FF77B4"]
+  balls: ["#C9F25A", "#FF77B4"]      # lose Kugeln: [leicht, schwer]
   wedges: ["#5EE3E8", "#C9F25A"]
   staircase: ["#FF8A6B", "#5EE3E8"]
 typography:

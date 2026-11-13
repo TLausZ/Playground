@@ -1737,7 +1737,9 @@ function frame(now) {
   }
 
   // Alle laufen in Echtzeit und im Gleichschritt; nach einem Durchlauf neu aufstellen.
-  const restarted = race.every(r => r.out || r.c.step >= N);   // Durchlauf um, oder keine Figur läuft mehr
+  // Neu aufstellen: Durchlauf um, keine Figur läuft mehr, oder es gibt einen neuen Champion und das Rennen
+  // ist mindestens 15 s alt. Ohne die Frist sähe man am Anfang eines Laufs nur Starts.
+  const restarted = race.every(r => r.out || r.c.step >= N) || (champion && race[0].info !== champion && race[0].c.step >= 15 / DT);
   if (restarted) { reach = race[0].c.data.subtree_com[3]; startRace(); }
   const steps = paused ? 0 : Math.min(10, Math.round((now - last) / 1000 / DT), N - race[0].c.step);
   last = now;

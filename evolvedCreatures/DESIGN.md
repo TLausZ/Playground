@@ -19,8 +19,12 @@ color:
   w-pos: "#26251F"        # Netz: positive Gewichte und Aktivierungen
   w-neg: "#d55181"        # Netz: negative Gewichte (gestrichelt) und Aktivierungen
   highlight: "#e34948"    # roter Umriss der Kreatur beim Hover über ihren Namen; in stats.html der pulsierende Punkt vor «live»
-  coral-top: "#FFB4A0"    # Parcours: Laufflächen
-  coral-side: "#E2614D"   # Parcours: Seiten, Setzstufen, Streifen der Slalomstangen
+  coral-side: "#E2614D"   # Parcours: Streifen der Slalomstangen
+  bumps: ["#FF8A6B", "#B9533D"]      # Parcours, je Hindernis [Lauffläche, Seite]
+  bars: ["#B79BFF", "#6A52B8"]
+  stairs: ["#FF77B4", "#B44379"]
+  wedges: ["#C9F25A", "#7F9E2C"]
+  staircase: ["#5EE3E8", "#2B979C"]
 typography:
   body: system-ui, -apple-system, sans-serif
   mono: ui-monospace, "SF Mono", Menlo, monospace  # alle Zahlen
@@ -41,4 +45,4 @@ Ghosts tragen dieselben Knotenfarben, zu Weiss hin aufgehellt und halbtransparen
 
 Im Dashboard ist Farbe den Daten vorbehalten. Text ist immer `ink` oder `ink-2`, nie eine Datenfarbe. Die beste Fitness ist violett, weil Violett keine Knotenfarbe ist; die mittlere Fitness und der Sollwinkel sind grau, weil sie Vergleichslinien sind. Flach: keine Schatten und keine Verläufe im UI (einzige Ausnahme: der leuchtende «live»-Punkt in `stats.html`, wie ein «On air»-Zeichen), 1px-Linien in `rule`. Überschriften der Abschnitte klein, in Versalien und `ink-2`.
 
-Der Parcours (`course.html`) ist korallenfarben in zwei Tönen: helle Laufflächen, dunkle Seiten, damit man Stufen auch von schräg oben liest (Wunsch von TLausZ). Jedes Hindernis verschiebt den Ton leicht, vorne pfirsich, hinten rosa; Teile eines Hindernisses wechseln leicht in der Helligkeit. Die Slalomstangen sind gestreift, `coral-side` und `surface` im 10-cm-Takt. Koralle liegt nahe bei `node-1`; ein oranges Glied hebt sich auf einem Hindernis darum schwächer ab. Start, Bahnränder und Ziel sind `ink`, das Ziel als Schachmuster.
+Im Parcours (`course.html`) hat jedes Hindernis sein eigenes Farbpaar (Wunsch von TLausZ): Koralle, Lavendel, Pink, Limette, Türkis. Keines davon ist eine Knotenfarbe, so heben sich die Glieder ab. Die Laufflächen, also wo die Kreatur das Hindernis berührt, leuchten leicht von selbst (`emissive`), die Seiten sind gedeckt. Teile eines Hindernisses leuchten abwechselnd stärker und schwächer, sonst verschmelzen gleich hohe Stufen von oben zu einer Fläche. Die Slalomstangen sind gestreift, `coral-side` und `surface` im 10-cm-Takt. Start, Bahnränder und Ziel sind `ink`, das Ziel als Schachmuster.

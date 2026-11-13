@@ -925,6 +925,7 @@ try {
     ({ islands, turn, reseeds, generation, champion, ghosts, history } = saved);
     events = saved.events ?? [];
     startedAt = saved.startedAt ?? startedAt;
+    if (Array.isArray(saved.ends)) ENDS.push(...saved.ends.filter(e => Array.isArray(e) && e.length === 3 && e.every(Number.isFinite)).slice(-3000));
     // JSON trennt gleiche Objekte: den Champion wieder auf das top seiner Insel zeigen lassen,
     // sonst gälte diese Insel nicht mehr als die beste und könnte neu beginnen.
     champion = islands.map(i => i.top).find(t => t && champion && t.fit === champion.fit) ?? champion;
@@ -1641,7 +1642,8 @@ function frame(now) {
   if (generation !== savedGeneration && !restarting) {
     savedGeneration = generation;
     // ponytail: schreibt jede Generation den ganzen Stand. Bei sehr langen Läufen history ausdünnen.
-    try { localStorage.setItem(STORE, JSON.stringify({ settings: S, islands, turn, reseeds, generation, champion, ghosts, history, events, startedAt })); } catch (e) { /* Speicher voll oder gesperrt */ }
+    try { localStorage.setItem(STORE, JSON.stringify({ settings: S, islands, turn, reseeds, generation, champion, ghosts, history, events, startedAt,
+      ends: ENDS.map(([x, y, k]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100, k]) })); } catch (e) { /* Speicher voll oder gesperrt */ }
     if (!$('panel').hidden) { drawTiles(); drawFitness(); drawEnds(); }
   }
   if (!paused && now - rateAt > 5000) {

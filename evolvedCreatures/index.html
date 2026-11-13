@@ -876,8 +876,7 @@ function evolveStep(ms) {
           const kicking = isl.stale >= STALE && isl.stale % STALE < KICK;
           const elite = pop.slice(0, KEEP);
           // Nachkommen: Kopie, Crossover (S.cross) oder Grafting (S.graft), danach Mutationen.
-        // Standard 80/10/10. Sims nimmt
-          // 40/30/30 bei 300 Kreaturen; bei 30 bleiben damit zu wenige fein justierte Kopien übrig.
+          // Standard 60/10/30. Sims nimmt 40/30/30 bei 300 Kreaturen.
           const partner = () => kicking && Math.random() < 0.5 ? randomGenome() : pick(elite).g;
           isl.pop = elite.concat(Array.from({ length: POP - KEEP }, () => {
             const a = pick(elite).g, r = Math.random();
@@ -1154,7 +1153,7 @@ function spawn(info, level, index) {
   // Eine Zeile: «Nuclear Kiwi: gen 25», bei gespeicherten «: saved», bei zufälligen nur der Name.
   tag.textContent = (info.name ?? nameOf(info.g)) + (info.saved ? ': saved' : info.generation === undefined ? '' : ': gen ' + (info.generation + 1));
   view.append(tag);
-  return { info, level, index, c, group, meshes, tag };
+  return { info, level, index, c, group, meshes, tag, tw: tag.offsetWidth, th: tag.offsetHeight + 2 };   // einmal messen, nicht pro Frame
 }
 
 function highlight(index) {
@@ -1230,9 +1229,15 @@ function drawTrack() {
   if (reach !== undefined) { $('reach').setAttribute('x1', TX(reach)); $('reach').setAttribute('x2', TX(reach)); $('reach').setAttribute('visibility', 'visible'); }
 }
 const END_STYLE = ['fill: var(--ink); fill-opacity: 0.15', 'fill: var(--highlight); fill-opacity: 0.4', 'fill: var(--best)'];
+let lastEnd;   // zuletzt gezeichneter Endpunkt: nur die neueren anhängen, die ältesten vorn entfernen
 function drawEnds() {
-  if (!S.course || !$('ends')) return;
-  $('ends').innerHTML = ENDS.map(([x, y, k]) => `<circle cx="${TX(x).toFixed(1)}" cy="${TY(y).toFixed(1)}" r="1.2" style="${END_STYLE[k]}"/>`).join('');
+  const g = $('ends');
+  if (!S.course || !g) return;
+  const from = ENDS.lastIndexOf(lastEnd) + 1;
+  if (!from) g.replaceChildren();
+  g.insertAdjacentHTML('beforeend', ENDS.slice(from).map(([x, y, k]) => `<circle cx="${TX(x).toFixed(1)}" cy="${TY(y).toFixed(1)}" r="1.2" style="${END_STYLE[k]}"/>`).join(''));
+  while (g.childElementCount > ENDS.length) g.firstChild.remove();
+  lastEnd = ENDS.at(-1);
 }
 
 // Schwerpunkt in gedrehten Koordinaten (Laufrichtung = +x).
@@ -1703,7 +1708,7 @@ function frame(now) {
   for (const r of race) {
     const [cx, cy, cz] = com(r);
     v3.set(cx, cy, cz + 0.6).project(camera);
-    const tw = r.tag.offsetWidth, th = r.tag.offsetHeight + 2, x = (v3.x + 1) / 2 * w - tw / 2;
+    const { tw, th } = r, x = (v3.x + 1) / 2 * w - tw / 2;
     let y = (1 - v3.y) / 2 * h - th;
     for (let hit = true; hit;) {
       hit = false;

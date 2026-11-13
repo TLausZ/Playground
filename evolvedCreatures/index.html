@@ -1738,8 +1738,10 @@ function frame(now) {
 
   // Alle laufen in Echtzeit und im Gleichschritt; nach einem Durchlauf neu aufstellen.
   // Neu aufstellen: Durchlauf um, keine Figur läuft mehr, oder es gibt einen neuen Champion und das Rennen
-  // ist mindestens 15 s alt. Ohne die Frist sähe man am Anfang eines Laufs nur Starts.
-  const restarted = race.every(r => r.out || r.c.step >= N) || (champion && race[0].info !== champion && race[0].c.step >= 15 / DT);
+  // ist mindestens 15 s alt. Ohne die Frist sähe man am Anfang eines Laufs nur Starts. Hat die gezeigte
+  // Kreatur auf dem Parcours das erste Hindernis hinter sich, läuft sie zu Ende.
+  const restarted = race.every(r => r.out || r.c.step >= N) || (champion && race[0].info !== champion && race[0].c.step >= 15 / DT
+    && !(S.course && race[0].c.data.subtree_com[3] > COURSE.legs[0].x1));
   if (restarted) { reach = race[0].c.data.subtree_com[3]; startRace(); }
   const steps = paused ? 0 : Math.min(10, Math.round((now - last) / 1000 / DT), N - race[0].c.step);
   last = now;

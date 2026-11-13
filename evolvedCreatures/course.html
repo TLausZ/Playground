@@ -71,9 +71,9 @@ const OBSTACLES = [
   { name: 'Bumps', len: 3.2, build: x => [0, 1.6].map(d => prism([[x + d, 0], [x + d + 0.3, 0.08], [x + d + 0.8, 0.14], [x + d + 1.3, 0.08], [x + d + 1.6, 0]], -W, W)) },
   // 2. Zwei tiefe Leisten zum Überspringen, massiv (sonst kriechen kleine Kreaturen darunter durch).
   { name: 'Bars', len: 1.16, build: x => [0.08, 1.08].map(c => prism([[x + c - 0.08, 0], [x + c, 0.12], [x + c + 0.08, 0]], -W, W)) },
-  // 3. Vier Treppen, abwechselnd links und rechts. Daneben ein Block gleicher Höhe mit senkrechter Wand.
-  { name: 'Stairs', len: 7.6, build: x0 => [0, 1, 2, 3].flatMap(k => {
-    const x = x0 + k * 2, left = k % 2 === 0, [sy0, sy1] = left ? [0, W] : [-W, 0], [by0, by1] = left ? [-W, 0] : [0, W];
+  // 3. Zwei Treppen, erst links, dann rechts, 2 m auseinander. Daneben ein Block gleicher Höhe mit senkrechter Wand.
+  { name: 'Stairs', len: 5.2, build: x0 => [0, 1].flatMap(k => {
+    const x = x0 + k * 3.6, left = k % 2 === 0, [sy0, sy1] = left ? [0, W] : [-W, 0], [by0, by1] = left ? [-W, 0] : [0, W];
     return [...stairs(x, 3, 0.2, 0.06, sy0, sy1, false), box(x + 0.6, x + 1.0, sy0, sy1, 0, 0.18),
       ...stairs(x + 1.0, 3, 0.2, 0.06, sy0, sy1, true), box(x, x + 1.6, by0, by1, 0, 0.18)];
   }) },

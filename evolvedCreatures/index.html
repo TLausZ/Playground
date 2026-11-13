@@ -1200,7 +1200,7 @@ function startRace() {
 }
 
 // ---- Parcours im Dashboard, von oben (+x nach rechts, +y nach oben, 1 m = 5,6 px): Hindernisse in ihrer
-// Grundfarbe, die Endpunkte der letzten 3000 Bewertungen (`ENDS`) als blasse Punkte, Abbrüche rot, Ziel violett,
+// Laufflächenfarbe, die Endpunkte der letzten 3000 Bewertungen (`ENDS`) als blasse Punkte, Abbrüche rot, Ziel violett,
 // die Kreaturen live als Quadrate wie in «On the floor». Der violette Strich ist das Ende des letzten Durchlaufs
 // des Champions (`reach`).
 const TK = 280 / COURSE.finish, clamp = (v, a, b) => Math.min(Math.max(v, a), b);
@@ -1211,7 +1211,7 @@ function drawTrack() {
   if (!svg.firstChild) {
     $('coursesec').hidden = false;
     const W = COURSE.W, parts = COURSE.legs.flatMap(l => l.parts.map(p => {
-      const fill = `style="fill: var(--${l.name === 'Slalom' ? 'coral' : l.name.toLowerCase()}-side)"`;
+      const fill = `style="fill: var(${l.name === 'Slalom' ? '--coral-side' : `--${l.name.toLowerCase()}-top`})"`;   // Lauffläche, wie von oben gesehen
       if (p.pole) return `<circle cx="${TX(p.pole[0])}" cy="${TY(p.pole[1])}" r="1.5" ${fill}/>`;
       const xs = p.verts.map(v => v[0]), ys = p.verts.map(v => v[1]), x0 = Math.min(...xs), y1 = Math.max(...ys);
       return `<rect x="${TX(x0)}" y="${TY(y1)}" width="${(Math.max(...xs) - x0) * TK}" height="${(y1 - Math.min(...ys)) * TK}" ${fill}/>`;

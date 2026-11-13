@@ -15,12 +15,12 @@
     --ink: #26251F;
     --ink-2: #5E5B52;
     --coral-side: #E2614D;   /* Streifen der Slalomstangen */
-    /* Ein Farbpaar pro Hindernis: Lauffläche hell und leuchtend, Grundkörper dunkel in einer anderen Farbe. Keine Knotenfarbe, damit Glieder sich abheben. */
-    --bumps-top: #FF8A6B;     --bumps-side: #12494F;
-    --bars-top: #C9F25A;      --bars-side: #33266B;
-    --stairs-top: #FF77B4;    --stairs-side: #1E2A5A;
-    --wedges-top: #5EE3E8;    --wedges-side: #5E1A4A;
-    --staircase-top: #B79BFF; --staircase-side: #1F4A2E;
+    /* Ein Farbpaar pro Hindernis: Grundkörper in der Farbe des Hindernisses, Lauffläche leuchtend in der Farbe des nächsten. Keine Knotenfarbe, damit Glieder sich abheben. */
+    --bumps-top: #B79BFF;     --bumps-side: #FF8A6B;
+    --bars-top: #FF77B4;      --bars-side: #B79BFF;
+    --stairs-top: #C9F25A;    --stairs-side: #FF77B4;
+    --wedges-top: #5EE3E8;    --wedges-side: #C9F25A;
+    --staircase-top: #FF8A6B; --staircase-side: #5EE3E8;
     --mono: ui-monospace, "SF Mono", Menlo, monospace;
   }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--horizon); color: var(--ink); font: 13px/1.45 system-ui, -apple-system, sans-serif; }

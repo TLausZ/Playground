@@ -70,7 +70,6 @@
   .set output { font-family: var(--mono); text-align: right; }
   .set.chk { display: flex; align-items: center; gap: 8px; }
   .set.chk input { accent-color: var(--ink); margin: 0; }
-  .set.chk:has(input:disabled) { opacity: 0.4; }
   .help { display: inline-block; width: 15px; height: 15px; margin-left: 5px; padding: 0; border: 1px solid var(--ink-2); border-radius: 50%; background: none; color: var(--ink-2); font: 10px/13px system-ui, sans-serif; text-align: center; vertical-align: 1px; cursor: help; }
   .help:hover, .help:focus-visible { background: var(--ink); color: var(--surface); outline: none; }
   #helpPop { margin: 0; max-width: 260px; padding: 12px; border: 1px solid var(--ink-2); border-radius: 4px; background: var(--surface); color: var(--ink-2); font-size: 12px; line-height: 1.4; }
@@ -265,7 +264,7 @@ const SPEC = [
   { group: 'Body', key: 'mirror', label: 'Mirrored connections', help: 'Chance that a new connection attaches a mirrored pair of limbs instead of a single one.', def: 0.5, min: 0, max: 1, step: 0.05, unit: '%' },
   { group: 'Body', key: 'recur', label: 'Max chain length', help: 'How often a limb type may repeat along a chain, as in a tail or a leg with several segments.', def: 3, min: 1, max: 5, step: 1 },
   { group: 'Control', key: 'net', label: 'Neural network', help: 'When on, every joint also listens to a small network that reads its own angle, its parent\'s angle, ground contact and the tilt of the body. When off, joints only follow their rhythm.', def: false },   // aus: über eine Stunde gemessen läuft die Evolution ohne Netz besser (CLAUDE.md)
-  { group: 'Trial', key: 'jump', label: 'Jump', help: 'When on, creatures jump instead of walk: fitness is the greatest height of their lowest point above the floor, after settling. Turns the course off.', def: false },
+  { group: 'Trial', key: 'jump', label: 'Jump', help: 'When on, creatures jump instead of walk: fitness is the greatest height of their lowest point above the floor, after settling. On the course, each metre of jump height adds 5 m to the progress.', def: false },
   { group: 'Trial', key: 'course', label: 'Course', help: 'When on, creatures run a fixed 50 m obstacle course: bumps, bars, stairs, a slalom, wedges and a staircase. Only progress towards the finish counts. Leaving the track or passing a slalom pole on the wrong side ends the run there; reaching the finish adds one metre per second left. When off, creatures run on open ground in any direction.', def: true },
   { group: 'Trial', key: 'trial', label: 'Trial length', help: 'Seconds of movement that count for fitness, after two seconds of settling. With the course, a run lasts ten times as long.', def: 6, min: 3, max: 15, step: 1, unit: 's' },
   { group: 'Trial', key: 'upright', label: 'Tumbling scores zero', help: 'When on, a creature that flips its root limb over scores zero, so walking wins over rolling.', def: true },
@@ -287,7 +286,6 @@ function cleanSettings(raw) {
   // Mit nur einer Gliedsorte entsteht ein Kind nur über die Selbstverbindung der Wurzel; die braucht
   // eine Kette von mindestens 2, sonst bleibt die Kreatur ein einzelner Quader ohne Gelenk.
   if (s.maxNodes === 1) s.recur = Math.max(s.recur, 2);
-  if (s.jump) s.course = false;   // gesprungen wird auf freier Fläche
   return s;
 }
 const S = cleanSettings(typeof SETTINGS_RAW === 'undefined' ? {} : SETTINGS_RAW);
@@ -772,7 +770,7 @@ function runEval(job, steps) {
   if (c.step < N && job.end === undefined) return undefined;
   const up = S.upright ? Math.max(0, job.upright) : 1;
   let d;
-  if (S.jump) {
+  if (S.jump && !S.course) {
     // Springen: grösste Höhe des tiefsten Punkts über dem Boden, in Metern.
     job.dist = job.air ?? 0;
     job.heading = 0;
@@ -782,7 +780,8 @@ function runEval(job, steps) {
     // Parcours: Fortschritt entlang +x seit Messbeginn, bei Abbruch bis zur Abbruchstelle.
     job.dist = Math.max(0, (job.end ?? c.data.subtree_com[3]) - job.x0);
     job.heading = 0;
-    d = (job.dist + (job.bonus ?? 0)) * up;
+    // Mit «Jump» 5 m pro Meter Sprunghöhe dazu: hilft beim Abheben, wiegt aber nie eine freie Bahn auf.
+    d = (job.dist + (job.bonus ?? 0) + (S.jump ? 5 * (job.air ?? 0) : 0)) * up;
     if (!Number.isFinite(d)) job.dist = 0;
     // Endpunkte der letzten Bewertungen fürs Dashboard: x, y, Art (0 Zeit um, 1 Abbruch, 2 Ziel).
     ENDS.push([job.end ?? c.data.subtree_com[3], job.end === undefined ? c.data.subtree_com[4] : job.py, job.end === undefined ? 0 : job.bonus ? 2 : 1]);
@@ -1401,7 +1400,6 @@ function showInputs() {
   // Kreaturen à 8 s). Glieder und Rechner ändern das; genauer wäre eine Messung pro Einstellung.
   const perMin = 110 * (24 * 8) / (Math.max(1, s.pop - s.keep) * (SETTLE + (s.course ? 10 : 1) * s.trial));
   $('estimate').textContent = `about ${Math.round(perMin)} generations per minute`;
-  inputs.course.disabled = s.jump;   // Springen schaltet den Parcours aus
   $('apply').disabled = JSON.stringify(s) === JSON.stringify(S);
 }
 function setInputs(s) {
@@ -1445,8 +1443,8 @@ if (!S.net) $('netpanel').hidden = $('ntoggle').hidden = true;
 try { if (localStorage.getItem(PANEL) === 'closed') setPanel(false); } catch (e) { /* bleibt offen */ }
 
 // Angezeigt werden Meter pro 10 s, hochgerechnet aus der gewerteten Strecke von TRIAL Sekunden.
-const per10 = d => (S.jump ? d : d * 10 / TRIAL).toFixed(2);   // beim Springen: Höhe in m
-if (S.jump) Object.assign($('s-dist').previousElementSibling, { textContent: 'champion, jump m' })
+const per10 = d => (S.jump && !S.course ? d : d * 10 / TRIAL).toFixed(2);   // beim Springen: Höhe in m
+if (S.jump && !S.course) Object.assign($('s-dist').previousElementSibling, { textContent: 'champion, jump m' })
   .dataset.help = 'Greatest height of the champion\'s lowest point above the floor, without the upright factor.';
 function canvasFor(id, cssHeight) {
   const cv = $(id), dpr = Math.min(devicePixelRatio, 2), w = cv.clientWidth;

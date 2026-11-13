@@ -52,53 +52,52 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
 //<course>
-// Parcours entlang +x, Start bei x = 0, Bahn von y = -1.5 bis 1.5. z oben, Meter, Massstab der Kreaturen.
-// Jedes Teil ist ein konvexer Körper aus Eckpunkten: so wird es in MuJoCo ein mesh-Geom und in Three.js
-// eine ConvexGeometry, aus derselben Liste.
-const W = 1.5;   // halbe Bahnbreite
-const box = (x0, x1, y0, y1, z0, z1) => [[x0, y0, z0], [x1, y0, z0], [x0, y1, z0], [x1, y1, z0], [x0, y0, z1], [x1, y0, z1], [x0, y1, z1], [x1, y1, z1]];
-const prism = (profile, y0, y1) => profile.flatMap(([x, z]) => [[x, y0, z], [x, y1, z]]);   // Profil in x-z, über die Breite gezogen
-const stairs = (x0, n, run, rise, y0, y1, down) => Array.from({ length: n }, (_, i) =>
-  down ? box(x0 + i * run, x0 + (i + 1) * run, y0, y1, 0, (n - i) * rise) : box(x0 + i * run, x0 + (i + 1) * run, y0, y1, 0, (i + 1) * rise));
-
-// Jedes Hindernis kennt seine Länge und baut sich ab x0. Zwischen den Hindernissen liegen GAP Meter freie Bahn,
-// genug zum Anlaufen und um nach einem Hindernis wieder in Tritt zu kommen.
-const GAP = 4, START = 0, LEAD = 3;
-const SLALOM = [];   // Slalom: auf welcher Seite jede Stange passiert werden muss (+1 links, y > 0). Wer an einer
-                     // Stange auf der falschen Seite vorbeikommt, scheidet aus; der Fortschritt zählt dann nur bis dort.
-// Masse in runden Zahlen: Stufen 5 cm hoch, Längen auf 10 cm. Zusammen mit LEAD und GAP ergibt das genau 50 m.
-const OBSTACLES = [
-  // 1. Zwei flache Buckel über die ganze Breite, je 2 m lang und 15 cm hoch.
-  { name: 'Bumps', len: 4, build: x => [0, 2].map(d => prism([[x + d, 0], [x + d + 0.4, 0.1], [x + d + 1, 0.15], [x + d + 1.6, 0.1], [x + d + 2, 0]], -W, W)) },
-  // 2. Zwei tiefe Leisten zum Überspringen, 10 cm hoch, 1 m auseinander. Massiv, sonst kriechen kleine Kreaturen darunter durch.
-  { name: 'Bars', len: 1.2, build: x => [0.1, 1.1].map(c => prism([[x + c - 0.1, 0], [x + c, 0.1], [x + c + 0.1, 0]], -W, W)) },
-  // 3. Zwei Treppen, erst links, dann rechts, 2 m auseinander: je 3 Stufen à 25 cm und 5 cm hinauf, 50 cm oben, 3 hinunter.
-  //    Daneben ein Block gleicher Höhe (15 cm) mit senkrechter Wand.
-  { name: 'Stairs', len: 6, build: x0 => [0, 1].flatMap(k => {
-    const x = x0 + k * 4, left = k % 2 === 0, [sy0, sy1] = left ? [0, W] : [-W, 0], [by0, by1] = left ? [-W, 0] : [0, W];
-    return [...stairs(x, 3, 0.25, 0.05, sy0, sy1, false), box(x + 0.75, x + 1.25, sy0, sy1, 0, 0.15),
-      ...stairs(x + 1.25, 3, 0.25, 0.05, sy0, sy1, true), box(x, x + 2, by0, by1, 0, 0.15)];
-  }) },
-  // 4. Fünf Slalomstangen, 1,25 m auseinander. Achteckige Säulen, 2,5 cm Radius, 50 cm hoch.
-  { name: 'Slalom', len: 5, build: x0 => [0, 1, 2, 3, 4].map(i => {
-    const x = x0 + i * 1.25;
-    SLALOM.push({ x, side: i % 2 ? -1 : 1 });
-    return Array.from({ length: 8 }, (_, k) => [x + 0.025 * Math.cos(k * Math.PI / 4), 0.025 * Math.sin(k * Math.PI / 4)])
-      .flatMap(([px, py]) => [[px, py, 0], [px, py, 0.5]]);
-  }) },
-  // 5. Zwei Keile, je 1,5 m lang und 15 cm hoch, 1 m auseinander: Rampe hinauf, hinten senkrechte Kante.
-  { name: 'Wedges', len: 4, build: x => [0, 2.5].map(d => prism([[x + d, 0], [x + d + 1.5, 0.15], [x + d + 1.5, 0]], -W, W)) },
-  // 6. Links 6 Stufen à 20 cm und 5 cm hinauf auf 30 cm, Plattform 1,4 m, rechts 6 Stufen hinunter.
-  //    Die anderen Hälften sind Block mit Wand.
-  { name: 'Staircase', len: 3.8, build: x => [...stairs(x, 6, 0.2, 0.05, 0, W, false), box(x, x + 1.2, -W, 0, 0, 0.3),
-    box(x + 1.2, x + 2.6, -W, W, 0, 0.3), ...stairs(x + 2.6, 6, 0.2, 0.05, -W, 0, true), box(x + 2.6, x + 3.8, 0, W, 0, 0.3)] },
-];
-function buildCourse() {
-  let x = START + LEAD;
-  return OBSTACLES.map(o => { const leg = { name: o.name, x0: x, x1: x + o.len, parts: o.build(x) }; x += o.len + GAP; return leg; });
-}
-const COURSE = buildCourse(), FINISH = COURSE.at(-1).x1 + LEAD;   // 3 + 24 + 5 · 4 + 3 = 50 m
+// Parcours entlang +x, Start bei x = 0, Bahn von y = -1.5 bis 1.5, z oben, Meter. Reine Daten, kein DOM:
+// index.html baut daraus die MuJoCo-Geoms und die Anzeige, course.html nur die Anzeige. Der Block steht
+// in beiden Dateien gleich.
+// Teile: { box: [x0, x1, y0, y1, z0, z1] } wird ein Quader, { pole: [x, y, r, h] } ein Zylinder,
+// { verts } ein konvexer Körper (MuJoCo-Mesh, in Three.js ConvexGeometry). Jedes Teil hat verts.
+const COURSE = (() => {
+  const W = 1.5, GAP = 4, LEAD = 3;   // halbe Bahnbreite, freie Bahn zwischen Hindernissen, Anlauf und Auslauf
+  const boxVerts = ([x0, x1, y0, y1, z0, z1]) => [[x0, y0, z0], [x1, y0, z0], [x0, y1, z0], [x1, y1, z0], [x0, y0, z1], [x1, y0, z1], [x0, y1, z1], [x1, y1, z1]];
+  const box = (...b) => ({ box: b, verts: boxVerts(b) });
+  const prism = profile => ({ verts: profile.flatMap(([x, z]) => [[x, -W, z], [x, W, z]]) });   // Profil in x-z über die ganze Breite
+  const stairs = (x0, n, run, rise, y0, y1, down) => Array.from({ length: n }, (_, i) =>
+    box(x0 + i * run, x0 + (i + 1) * run, y0, y1, 0, (down ? n - i : i + 1) * rise));
+  const pole = (x, y, r, h) => ({ pole: [x, y, r, h], verts: boxVerts([x - r, x + r, y - r, y + r, 0, h]) });
+  const slalom = [];   // Seite je Stange: +1 links (y > 0). Falsche Seite beendet den Lauf an dieser Stange.
+  // Masse in runden Zahlen: Stufen 5 cm hoch, Längen auf 10 cm. Mit LEAD und GAP ergibt das genau 50 m.
+  const OBSTACLES = [
+    // 1. Zwei flache Buckel über die ganze Breite, je 2 m lang und 15 cm hoch.
+    { name: 'Bumps', len: 4, build: x => [0, 2].map(d => prism([[x + d, 0], [x + d + 0.4, 0.1], [x + d + 1, 0.15], [x + d + 1.6, 0.1], [x + d + 2, 0]])) },
+    // 2. Zwei tiefe Leisten zum Überspringen, 10 cm hoch, 1 m auseinander. Massiv, sonst kriechen kleine Kreaturen darunter durch.
+    { name: 'Bars', len: 1.2, build: x => [0.1, 1.1].map(c => prism([[x + c - 0.1, 0], [x + c, 0.1], [x + c + 0.1, 0]])) },
+    // 3. Zwei Treppen, erst links, dann rechts, 2 m auseinander: je 3 Stufen à 25 cm und 5 cm hinauf, 50 cm oben,
+    //    3 hinunter. Daneben ein Block gleicher Höhe (15 cm) mit senkrechter Wand.
+    { name: 'Stairs', len: 6, build: x0 => [0, 1].flatMap(k => {
+      const x = x0 + k * 4, [sy0, sy1] = k % 2 ? [-W, 0] : [0, W], [by0, by1] = k % 2 ? [0, W] : [-W, 0];
+      return [...stairs(x, 3, 0.25, 0.05, sy0, sy1, false), box(x + 0.75, x + 1.25, sy0, sy1, 0, 0.15),
+        ...stairs(x + 1.25, 3, 0.25, 0.05, sy0, sy1, true), box(x, x + 2, by0, by1, 0, 0.15)];
+    }) },
+    // 4. Fünf Slalomstangen, 1,25 m auseinander, 2,5 cm Radius, 50 cm hoch.
+    { name: 'Slalom', len: 5, build: x0 => [0, 1, 2, 3, 4].map(i => {
+      slalom.push({ x: x0 + i * 1.25, side: i % 2 ? -1 : 1 });
+      return pole(x0 + i * 1.25, 0, 0.025, 0.5);
+    }) },
+    // 5. Zwei Keile, je 1,5 m lang und 1 m auseinander: vorne eine Kante von 3 cm (20 % der Höhe), dann Rampe
+    //    hinauf auf 15 cm, hinten senkrechte Kante.
+    { name: 'Wedges', len: 4, build: x => [0, 2.5].map(d => prism([[x + d, 0], [x + d, 0.03], [x + d + 1.5, 0.15], [x + d + 1.5, 0]])) },
+    // 6. Links 6 Stufen à 20 cm und 5 cm hinauf auf 30 cm, Plattform 1,4 m, rechts 6 Stufen hinunter.
+    //    Die anderen Hälften sind Block mit Wand.
+    { name: 'Staircase', len: 3.8, build: x => [...stairs(x, 6, 0.2, 0.05, 0, W, false), box(x, x + 1.2, -W, 0, 0, 0.3),
+      box(x + 1.2, x + 2.6, -W, W, 0, 0.3), ...stairs(x + 2.6, 6, 0.2, 0.05, -W, 0, true), box(x + 2.6, x + 3.8, 0, W, 0, 0.3)] },
+  ];
+  let x = LEAD;
+  const legs = OBSTACLES.map(o => { const leg = { name: o.name, x0: x, x1: x + o.len, parts: o.build(x) }; x += o.len + GAP; return leg; });
+  return { W, legs, slalom, start: 0, finish: legs.at(-1).x1 + LEAD };   // 3 + 24 + 5 · 4 + 3 = 50 m
+})();
 //</course>
+const { W, slalom: SLALOM, start: START, finish: FINISH } = COURSE;
 
 // ---- Szene wie index.html, z oben.
 const token = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -187,11 +186,11 @@ const stripeTex = new THREE.CanvasTexture(stripes);
 stripeTex.magFilter = THREE.NearestFilter;
 stripeTex.colorSpace = THREE.SRGBColorSpace;
 const poleMat = new THREE.MeshLambertMaterial({ map: stripeTex });
-for (const leg of COURSE) for (const [pi, verts] of leg.parts.entries()) {
-  const meshes = leg.name === 'Slalom'
+for (const leg of COURSE.legs) for (const [pi, part] of leg.parts.entries()) {
+  const meshes = part.pole
     ? [Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 12).rotateX(Math.PI / 2), poleMat))]
-    : split(new ConvexGeometry(verts.map(v => new THREE.Vector3(...v)))).map(([k, g]) => new THREE.Mesh(g, matsFor(leg.name)[k === 'top' && pi % 2 ? 'top2' : k]));
-  if (leg.name === 'Slalom') meshes[0].position.set(verts[0][0] - 0.025, 0, 0.25);
+    : split(new ConvexGeometry(part.verts.map(v => new THREE.Vector3(...v)))).map(([k, g]) => new THREE.Mesh(g, matsFor(leg.name)[k === 'top' && pi % 2 ? 'top2' : k]));
+  if (part.pole) meshes[0].position.set(part.pole[0], part.pole[1], part.pole[3] / 2);
   for (const mesh of meshes) {
   mesh.castShadow = mesh.receiveShadow = true;
   scene.add(mesh);
@@ -226,7 +225,7 @@ line.computeLineDistances();
 scene.add(line);
 
 // ---- Kamera: Abschnitte anspringen, durchfliegen, WASD
-const STOPS = [{ name: 'Start', x0: START - 1, x1: START + 1 }, ...COURSE, { name: 'Finish', x0: FINISH - 1, x1: FINISH + 1 }];
+const STOPS = [{ name: 'Start', x0: START - 1, x1: START + 1 }, ...COURSE.legs, { name: 'Finish', x0: FINISH - 1, x1: FINISH + 1 }];
 const goal = { target: null, pos: null };
 function jump(i) {
   const s = STOPS[i], cx = (s.x0 + s.x1) / 2, len = Math.max(2.5, s.x1 - s.x0);

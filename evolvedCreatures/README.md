@@ -36,6 +36,16 @@ Tumbling does not count: fitness is the metres covered times an upright
 factor, and a creature that flips its root limb over scores zero. Walking and
 crawling win over rolling.
 
+By default the creatures run a fixed 50 m obstacle course: two bumps, two low
+bars, two staircases offset to the side, a slalom of five poles, two wedges and
+a staircase up and down. Only progress towards the finish counts, a run lasts
+30 seconds instead of six, and leaving the track or passing a pole on the wrong
+side ends the run at that point. `course.html` lets you fly through the course
+on its own. Switch Course off under Settings for the open checkerboard.
+
+Limbs can be boxes, spheres, capsules, cylinders or ellipsoids; Round shapes
+under Settings switches back to boxes only, as in Sims' creatures.
+
 The joints are driven by sine oscillators, one frequency per creature, with a
 phase that adds up along the limbs. Optionally, under Settings, every limb type
 also carries a small neural network, as in Sims' local neurons: it reads the joint's own
@@ -99,7 +109,7 @@ embedded.
 
 ## Files
 
-`index.html` holds the simulation, `stats.html` the statistics, no build step. `DESIGN.md` describes the
+`index.html` holds the simulation, `stats.html` the statistics, `course.html` a fly-through of the course, no build step. `DESIGN.md` describes the
 palette. `scripts/build_offline.py` makes the standalone copy.
 
 ## License

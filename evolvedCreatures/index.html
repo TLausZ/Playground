@@ -24,6 +24,13 @@
     --w-pos: #26251F;
     --w-neg: #d55181;
     --highlight: #e34948;
+    /* Parcours: Grundkörper in der Farbe des Hindernisses, Lauffläche leuchtend in der des nächsten. */
+    --bumps-top: #B79BFF;     --bumps-side: #FF8A6B;
+    --bars-top: #FF77B4;      --bars-side: #B79BFF;
+    --stairs-top: #C9F25A;    --stairs-side: #FF77B4;
+    --wedges-top: #5EE3E8;    --wedges-side: #C9F25A;
+    --staircase-top: #FF8A6B; --staircase-side: #5EE3E8;
+    --coral-side: #E2614D;   /* Streifen der Slalomstangen */
     --mono: ui-monospace, "SF Mono", Menlo, monospace;
   }
   * { box-sizing: border-box; }
@@ -248,7 +255,8 @@ const SPEC = [
   { group: 'Body', key: 'mirror', label: 'Mirrored connections', help: 'Chance that a new connection attaches a mirrored pair of limbs instead of a single one.', def: 0.5, min: 0, max: 1, step: 0.05, unit: '%' },
   { group: 'Body', key: 'recur', label: 'Max chain length', help: 'How often a limb type may repeat along a chain, as in a tail or a leg with several segments.', def: 3, min: 1, max: 5, step: 1 },
   { group: 'Control', key: 'net', label: 'Neural network', help: 'When on, every joint also listens to a small network that reads its own angle, its parent\'s angle, ground contact and the tilt of the body. When off, joints only follow their rhythm.', def: false },   // aus: über eine Stunde gemessen läuft die Evolution ohne Netz besser (CLAUDE.md)
-  { group: 'Trial', key: 'trial', label: 'Trial length', help: 'Seconds of movement that count for fitness, after two seconds of settling.', def: 6, min: 3, max: 15, step: 1, unit: 's' },
+  { group: 'Trial', key: 'course', label: 'Course', help: 'When on, creatures run a fixed 50 m obstacle course: bumps, bars, stairs, a slalom, wedges and a staircase. Only progress towards the finish counts. Leaving the track or passing a slalom pole on the wrong side ends the run there; reaching the finish adds one metre per second left. When off, creatures run on open ground in any direction.', def: true },
+  { group: 'Trial', key: 'trial', label: 'Trial length', help: 'Seconds of movement that count for fitness, after two seconds of settling. With the course, a run lasts five times as long.', def: 6, min: 3, max: 15, step: 1, unit: 's' },
   { group: 'Trial', key: 'upright', label: 'Tumbling scores zero', help: 'When on, a creature that flips its root limb over scores zero, so walking wins over rolling.', def: true },
 ];
 const NEVER = 550;   // reseed am Anschlag heisst: nie neu beginnen
@@ -274,7 +282,7 @@ const S = cleanSettings(typeof SETTINGS_RAW === 'undefined' ? {} : SETTINGS_RAW)
 const DT = 0.005;      // Timestep in s
 const SETTLE = 2;      // s ohne Wertung, damit Umfallen keine Strecke zählt. Bewegen darf sich die
                        // Kreatur schon: wer in dieser Zeit Schwung holt, nimmt ihn in die Messung mit.
-const TRIAL = S.trial; // s gewertete Strecke
+const TRIAL = S.course ? 5 * S.trial : S.trial;   // s gewertete Strecke; der Parcours braucht mehr Zeit
 const N0 = Math.round(SETTLE / DT), N = N0 + Math.round(TRIAL / DT);
 const POP = S.pop, KEEP = S.keep, MUTATIONS = S.mutations, SIGMA = S.sigma;
 const MAX_NODES = S.maxNodes, MAX_CONNS = 6, MAX_LIMBS = S.maxLimbs;
@@ -502,6 +510,67 @@ function limbXML(G, L, out, parent, pj = -1) {
     <joint name="j${j}" axis="${axis.join(' ')}" range="${-range} ${range}" damping="${force / 20}"/>${geom}${kids}</body>`;
 }
 
+//<course>
+// Parcours entlang +x, Start bei x = 0, Bahn von y = -1.5 bis 1.5, z oben, Meter. Reine Daten, kein DOM:
+// index.html baut daraus die MuJoCo-Geoms und die Anzeige, course.html nur die Anzeige. Der Block steht
+// in beiden Dateien gleich.
+// Teile: { box: [x0, x1, y0, y1, z0, z1] } wird ein Quader, { pole: [x, y, r, h] } ein Zylinder,
+// { verts } ein konvexer Körper (MuJoCo-Mesh, in Three.js ConvexGeometry). Jedes Teil hat verts.
+const COURSE = (() => {
+  const W = 1.5, GAP = 4, LEAD = 3;   // halbe Bahnbreite, freie Bahn zwischen Hindernissen, Anlauf und Auslauf
+  const boxVerts = ([x0, x1, y0, y1, z0, z1]) => [[x0, y0, z0], [x1, y0, z0], [x0, y1, z0], [x1, y1, z0], [x0, y0, z1], [x1, y0, z1], [x0, y1, z1], [x1, y1, z1]];
+  const box = (...b) => ({ box: b, verts: boxVerts(b) });
+  const prism = profile => ({ verts: profile.flatMap(([x, z]) => [[x, -W, z], [x, W, z]]) });   // Profil in x-z über die ganze Breite
+  const stairs = (x0, n, run, rise, y0, y1, down) => Array.from({ length: n }, (_, i) =>
+    box(x0 + i * run, x0 + (i + 1) * run, y0, y1, 0, (down ? n - i : i + 1) * rise));
+  const pole = (x, y, r, h) => ({ pole: [x, y, r, h], verts: boxVerts([x - r, x + r, y - r, y + r, 0, h]) });
+  const slalom = [];   // Seite je Stange: +1 links (y > 0). Falsche Seite beendet den Lauf an dieser Stange.
+  // Masse in runden Zahlen: Stufen 5 cm hoch, Längen auf 10 cm. Mit LEAD und GAP ergibt das genau 50 m.
+  const OBSTACLES = [
+    // 1. Zwei flache Buckel über die ganze Breite, je 2 m lang und 15 cm hoch.
+    { name: 'Bumps', len: 4, build: x => [0, 2].map(d => prism([[x + d, 0], [x + d + 0.4, 0.1], [x + d + 1, 0.15], [x + d + 1.6, 0.1], [x + d + 2, 0]])) },
+    // 2. Zwei tiefe Leisten zum Überspringen, 10 cm hoch, 1 m auseinander. Massiv, sonst kriechen kleine Kreaturen darunter durch.
+    { name: 'Bars', len: 1.2, build: x => [0.1, 1.1].map(c => prism([[x + c - 0.1, 0], [x + c, 0.1], [x + c + 0.1, 0]])) },
+    // 3. Zwei Treppen, erst links, dann rechts, 2 m auseinander: je 3 Stufen à 25 cm und 5 cm hinauf, 50 cm oben,
+    //    3 hinunter. Daneben ein Block gleicher Höhe (15 cm) mit senkrechter Wand.
+    { name: 'Stairs', len: 6, build: x0 => [0, 1].flatMap(k => {
+      const x = x0 + k * 4, [sy0, sy1] = k % 2 ? [-W, 0] : [0, W], [by0, by1] = k % 2 ? [0, W] : [-W, 0];
+      return [...stairs(x, 3, 0.25, 0.05, sy0, sy1, false), box(x + 0.75, x + 1.25, sy0, sy1, 0, 0.15),
+        ...stairs(x + 1.25, 3, 0.25, 0.05, sy0, sy1, true), box(x, x + 2, by0, by1, 0, 0.15)];
+    }) },
+    // 4. Fünf Slalomstangen, 1,25 m auseinander, 2,5 cm Radius, 50 cm hoch.
+    { name: 'Slalom', len: 5, build: x0 => [0, 1, 2, 3, 4].map(i => {
+      slalom.push({ x: x0 + i * 1.25, side: i % 2 ? -1 : 1 });
+      return pole(x0 + i * 1.25, 0, 0.025, 0.5);
+    }) },
+    // 5. Zwei Keile, je 1,5 m lang und 1 m auseinander: vorne eine Kante von 3 cm (20 % der Höhe), dann Rampe
+    //    hinauf auf 15 cm, hinten senkrechte Kante.
+    { name: 'Wedges', len: 4, build: x => [0, 2.5].map(d => prism([[x + d, 0], [x + d, 0.03], [x + d + 1.5, 0.15], [x + d + 1.5, 0]])) },
+    // 6. Links 6 Stufen à 20 cm und 5 cm hinauf auf 30 cm, Plattform 1,4 m, rechts 6 Stufen hinunter.
+    //    Die anderen Hälften sind Block mit Wand.
+    { name: 'Staircase', len: 3.8, build: x => [...stairs(x, 6, 0.2, 0.05, 0, W, false), box(x, x + 1.2, -W, 0, 0, 0.3),
+      box(x + 1.2, x + 2.6, -W, W, 0, 0.3), ...stairs(x + 2.6, 6, 0.2, 0.05, -W, 0, true), box(x + 2.6, x + 3.8, 0, W, 0, 0.3)] },
+  ];
+  let x = LEAD;
+  const legs = OBSTACLES.map(o => { const leg = { name: o.name, x0: x, x1: x + o.len, parts: o.build(x) }; x += o.len + GAP; return leg; });
+  return { W, legs, slalom, start: 0, finish: legs.at(-1).x1 + LEAD };   // 3 + 24 + 5 · 4 + 3 = 50 m
+})();
+//</course>
+
+// Der Parcours als fester Körper nach der Kreatur. So behalten Geoms und Körper der Kreatur ihre Nummern
+// (Geom 0 Boden, Geom i+1 Glied i, Körper 1 Wurzel). Er kollidiert wie der Boden nur mit den Gliedern.
+const COURSE_XML = (() => {
+  const n = v => v.map(f => +f.toFixed(4)).join(' '), assets = [], geoms = [];
+  COURSE.legs.forEach((leg, li) => leg.parts.forEach((p, pi) => {
+    if (p.box) {
+      const [x0, x1, y0, y1, z0, z1] = p.box;
+      geoms.push(`type="box" pos="${n([(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2])}" size="${n([(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2])}"`);
+    } else if (p.pole) geoms.push(`type="cylinder" pos="${n([p.pole[0], p.pole[1], p.pole[3] / 2])}" size="${n([p.pole[2], p.pole[3] / 2])}"`);
+    else { assets.push(`<mesh name="c${li}_${pi}" vertex="${n(p.verts.flat())}"/>`); geoms.push(`type="mesh" mesh="c${li}_${pi}"`); }
+  }));
+  return { assets: `<asset>${assets.join('')}</asset>`, body: `<body name="course">${geoms.map(g => `<geom ${g} contype="0" conaffinity="1"/>`).join('')}</body>` };
+})();
+
 // Baut eine Kreatur: MJCF erzeugen, kompilieren, Starthöhe so setzen, dass nichts im Boden steckt.
 // Glieder kollidieren nur mit dem Boden (contype/conaffinity).
 // ponytail: keine Selbstkollision. Glieder können sich durchdringen; dafür gibt es keine
@@ -515,9 +584,11 @@ function hatch(G, net = S.net) {
     <geom density="300" contype="1" conaffinity="0"/>
     <joint armature="0.01" limited="true"/>
   </default>
+  ${S.course ? COURSE_XML.assets : ''}
   <worldbody>
     <geom type="plane" size="0 0 1" contype="0" conaffinity="1"/>
     ${body}
+    ${S.course ? COURSE_XML.body : ''}
   </worldbody>
   <actuator>
     ${joints.map((j, i) => `<position joint="j${i}" kp="${2 * j.force}" forcerange="${-j.force} ${j.force}"/>`).join('')}
@@ -527,11 +598,12 @@ function hatch(G, net = S.net) {
   mujoco.mj_forward(model, data);
   const p = data.geom_xpos, rb = model.geom_rbound;
   let low = Infinity;
-  for (let i = 1; i < model.ngeom; i++) low = Math.min(low, p[i * 3 + 2] - rb[i]);
+  const limbs = out.nodes.length;   // Geoms 1..limbs; dahinter liegt der Parcours
+  for (let i = 1; i <= limbs; i++) low = Math.min(low, p[i * 3 + 2] - rb[i]);
   for (const j of joints) { j.type = model.geom_type[j.geom]; j.size = Array.from(model.geom_size.subarray(j.geom * 3, j.geom * 3 + 3)); }
   const J = joints.length;
   // x, h, u: letzte Eingänge, Neuronen und Steuersignale pro Gelenk, auch für die Anzeige.
-  const c = { net, model, data, joints, nodes: out.nodes, freq: lerp(0.5, 2.5, G.v[0]), z0: 0.02 - low, step: 0, limbs: model.ngeom - 1,
+  const c = { net, model, data, joints, nodes: out.nodes, freq: lerp(0.5, 2.5, G.v[0]), z0: 0.02 - low, step: 0, limbs,
     x: new Float64Array(J * NI), h: new Float64Array(J * NH), u: new Float64Array(J), netSum: 0, rhySum: 0 };
   reset(c);
   return c;
@@ -597,6 +669,21 @@ function startEval(g) {
   return { c, x0: 0, y0: 0, up: null, upright: 1 };
 }
 
+// Parcours-Regeln, alle 50 Schritte am Schwerpunkt geprüft. Wird eine Slalomstange auf der falschen Seite
+// passiert (y beim Überqueren ihrer x-Position, zwischen zwei Proben linear geschätzt) oder verlässt der
+// Schwerpunkt die Bahn seitlich, endet die Wertung dort. Am Ziel endet sie auch, jede übrige Sekunde zählt
+// einen Meter dazu, damit die Schnelleren vorne liegen. true heisst: Wertung zu Ende.
+function courseCheck(job, x, y, step) {
+  if (job.px !== undefined) for (const s of COURSE.slalom) {
+    if (!(job.px < s.x && x >= s.x)) continue;
+    if (Math.sign(job.py + (y - job.py) * (s.x - job.px) / (x - job.px)) !== s.side) { job.end = s.x; return true; }
+  }
+  job.px = x; job.py = y;
+  if (Math.abs(y) > COURSE.W) { job.end = x; return true; }
+  if (x >= COURSE.finish) { job.end = COURSE.finish; job.bonus = (N - step) * DT; return true; }
+  return false;
+}
+
 function runEval(job, steps) {
   const c = job.c;
   if (!c) return 0;
@@ -610,12 +697,23 @@ function runEval(job, steps) {
       job.up = [m[15], m[16], m[17]];
     }
     job.upright = Math.min(job.upright, job.up[0] * m[15] + job.up[1] * m[16] + job.up[2] * m[17]);
+    if (S.course && courseCheck(job, c.data.subtree_com[3], c.data.subtree_com[4], c.step)) break;
   }
-  if (c.step < N) return undefined;
-  const dx = c.data.subtree_com[3] - job.x0, dy = c.data.subtree_com[4] - job.y0;
-  const d = Math.hypot(dx, dy) * (S.upright ? Math.max(0, job.upright) : 1);
-  job.dist = Number.isFinite(d) ? Math.hypot(dx, dy) : 0;   // zurückgelegte Meter, ohne Abzug
-  job.heading = Math.atan2(dy, dx);              // Laufrichtung, die Anzeige dreht alle auf +x
+  if (c.step < N && job.end === undefined) return undefined;
+  const up = S.upright ? Math.max(0, job.upright) : 1;
+  let d;
+  if (S.course) {
+    // Parcours: Fortschritt entlang +x seit Messbeginn, bei Abbruch bis zur Abbruchstelle.
+    job.dist = Math.max(0, (job.end ?? c.data.subtree_com[3]) - job.x0);
+    job.heading = 0;
+    d = (job.dist + (job.bonus ?? 0)) * up;
+    if (!Number.isFinite(d)) job.dist = 0;
+  } else {
+    const dx = c.data.subtree_com[3] - job.x0, dy = c.data.subtree_com[4] - job.y0;
+    d = Math.hypot(dx, dy) * up;
+    job.dist = Number.isFinite(d) ? Math.hypot(dx, dy) : 0;   // zurückgelegte Meter, ohne Abzug
+    job.heading = Math.atan2(dy, dx);              // Laufrichtung, die Anzeige dreht alle auf +x
+  }
   // Für die Statistik: Körperbau und wie stark das Netz den Rhythmus verändert (0 = gar nicht).
   Object.assign(job, { limbs: c.limbs, joints: c.joints.length, types: new Set(c.nodes).size, net: c.rhySum ? c.netSum / c.rhySum : 0 });
   free(c);
@@ -744,7 +842,7 @@ let startedAt = new Date().toISOString();
 try {
   if (resetRequested) localStorage.removeItem(STORE);
   const saved = JSON.parse(localStorage.getItem(STORE));
-  if (saved && JSON.stringify(cleanSettings(saved.settings ?? {})) === JSON.stringify(S)
+  if (saved && JSON.stringify(cleanSettings({ course: false, ...saved.settings })) === JSON.stringify(S)   // ältere Läufe ohne «course» liefen auf freier Fläche
       && saved.islands.length === ISLANDS && saved.islands.every(i => i.pop.length === POP)) {
     ({ islands, turn, reseeds, generation, champion, ghosts, history } = saved);
     events = saved.events ?? [];
@@ -838,6 +936,85 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLa
 floor.receiveShadow = true;
 scene.add(floor);
 
+// ---- Parcours, aus denselben Daten wie die Geoms im Kern. Wie course.html, aber ohne ConvexGeometry:
+// die lädt ein weiteres Addon nach, das die Offline-Fassung nicht einbettet. Quader als BoxGeometry,
+// Buckel, Leisten und Keile als extrudiertes Profil, Stangen als Zylinder.
+if (S.course) {
+  const mats = {}, matsFor = name => mats[name] ??= (() => {
+    const top = new THREE.Color(token(`--${name.toLowerCase()}-top`));
+    // Zwei Leuchtstärken im Wechsel, sonst verschmelzen gleich hohe Stufen von oben zu einer Fläche.
+    return { top: new THREE.MeshLambertMaterial({ color: top, emissive: top, emissiveIntensity: 0.45 }),
+      top2: new THREE.MeshLambertMaterial({ color: top, emissive: top, emissiveIntensity: 0.25 }),
+      side: new THREE.MeshLambertMaterial({ color: token(`--${name.toLowerCase()}-side`) }) };
+  })();
+  const partGeometry = part => {
+    if (part.box) {
+      const [x0, x1, y0, y1, z0, z1] = part.box;
+      return new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).toNonIndexed();
+    }
+    const profile = part.verts.filter((v, i) => i % 2 === 0);   // Prisma: jeder zweite Eckpunkt ist das Profil bei y = -W
+    const g = new THREE.ExtrudeGeometry(new THREE.Shape(profile.map(([x, , z]) => new THREE.Vector2(x, z))), { depth: 2 * COURSE.W, bevelEnabled: false });
+    g.rotateX(Math.PI / 2).translate(0, COURSE.W, 0);
+    g.computeVertexNormals();   // nicht indiziert: so bekommt jede Fläche ihre eigene Normale
+    return g;
+  };
+  // Laufflächen (Normale nach oben) und Seiten getrennt, je mit eigenem Material.
+  const split = geo => {
+    const p = geo.attributes.position.array, n = geo.attributes.normal.array, parts = { top: [[], []], side: [[], []] };
+    for (let t = 0; t < p.length; t += 9) {
+      const [pos, nor] = parts[n[t + 2] > 0.5 ? 'top' : 'side'];
+      pos.push(...p.slice(t, t + 9)); nor.push(...n.slice(t, t + 9));
+    }
+    geo.dispose();
+    return Object.entries(parts).filter(([, [pos]]) => pos.length).map(([k, [pos, nor]]) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      return [k, g];
+    });
+  };
+  // Slalomstangen gestreift wie Torstangen, im 10-cm-Takt.
+  const stripes = document.createElement('canvas');
+  stripes.width = 1; stripes.height = 5;
+  const sctx = stripes.getContext('2d');
+  for (let i = 0; i < 5; i++) { sctx.fillStyle = i % 2 ? token('--surface') : token('--coral-side'); sctx.fillRect(0, i, 1, 1); }
+  const stripeTex = new THREE.CanvasTexture(stripes);
+  stripeTex.magFilter = THREE.NearestFilter;
+  stripeTex.colorSpace = THREE.SRGBColorSpace;
+  const poleMat = new THREE.MeshLambertMaterial({ map: stripeTex });
+  for (const leg of COURSE.legs) for (const [pi, part] of leg.parts.entries()) {
+    const meshes = part.pole
+      ? [new THREE.Mesh(new THREE.CylinderGeometry(part.pole[2], part.pole[2], part.pole[3], 12).rotateX(Math.PI / 2)
+        .translate(part.pole[0], part.pole[1], part.pole[3] / 2), poleMat)]
+      : split(partGeometry(part)).map(([k, g]) => new THREE.Mesh(g, matsFor(leg.name)[k === 'top' && pi % 2 ? 'top2' : k]));
+    for (const mesh of meshes) { mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh); }
+  }
+  // Linien am Boden: Start, Bahnränder, Ziel als Schachmuster, Slalomweg gestrichelt.
+  const W = COURSE.W, ink = new THREE.MeshLambertMaterial({ color: token('--ink') });
+  const flat = (x0, x1, y0, y1, mat) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), mat);
+    m.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0.002);
+    m.receiveShadow = true;
+    scene.add(m);
+  };
+  flat(COURSE.start - 0.03, COURSE.start + 0.03, -W, W, ink);
+  for (const y of [-W, W]) flat(COURSE.start, COURSE.finish, y - 0.015, y + 0.015, ink);
+  const fin = document.createElement('canvas');
+  fin.width = 2; fin.height = 24;
+  const fctx = fin.getContext('2d');
+  for (let i = 0; i < 24; i++) for (let j = 0; j < 2; j++) { fctx.fillStyle = (i + j) % 2 ? token('--ink') : token('--surface'); fctx.fillRect(j, i, 1, 1); }
+  const finTex = new THREE.CanvasTexture(fin);
+  finTex.magFilter = THREE.NearestFilter;
+  finTex.colorSpace = THREE.SRGBColorSpace;
+  flat(COURSE.finish, COURSE.finish + 0.25, -W, W, new THREE.MeshLambertMaterial({ map: finTex }));
+  const sl = COURSE.slalom, path = [new THREE.Vector3(sl[0].x - 1, 0, 0.004), ...sl.map(p => new THREE.Vector3(p.x, p.side * 0.45, 0.004)),
+    new THREE.Vector3(sl.at(-1).x + 1, 0, 0.004)];
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(new THREE.CatmullRomCurve3(path).getPoints(120)),
+    new THREE.LineDashedMaterial({ color: token('--ink-2'), dashSize: 0.12, gapSize: 0.08 }));
+  line.computeLineDistances();
+  scene.add(line);
+}
+
 new ResizeObserver(() => {
   const w = view.clientWidth, h = view.clientHeight;
   renderer.setSize(w, h, false);
@@ -866,9 +1043,13 @@ let shownSaved = null; // gespeicherte Kreatur, die im Rennen mitläuft («show�
 const edgeMaterial = new THREE.LineBasicMaterial({ color: token('--highlight'), depthTest: false, transparent: true });
 const HISTORY = 180;   // Frames, etwa 3 s
 
+// Auf dem Parcours läuft jede Kreatur so, wie sie simuliert wurde; gedreht wird nur auf freier Fläche.
+// Eine gespeicherte Kreatur von freier Fläche bringt ihre Laufrichtung mit, die gilt hier nicht.
+const headingOf = info => S.course ? 0 : info.heading ?? 0;
+
 function spawn(info, level, index) {
   const c = hatch(info.g, info.net ?? S.net), group = new THREE.Group(), { model } = c;
-  group.rotation.z = -(info.heading ?? 0);        // Laufrichtung auf +x drehen
+  group.rotation.z = -headingOf(info);           // Laufrichtung auf +x drehen
   const meshes = c.nodes.map((node, i) => {
     const [a, b, d] = model.geom_size.subarray((i + 1) * 3, (i + 1) * 3 + 3), type = model.geom_type[i + 1];
     // Kapsel und Zylinder: Three.js legt sie auf y, MuJoCo auf z.
@@ -940,7 +1121,7 @@ function startRace() {
 
 // Schwerpunkt in gedrehten Koordinaten (Laufrichtung = +x).
 function com(r) {
-  const h = r.info.heading ?? 0, p = r.c.data.subtree_com;
+  const h = headingOf(r.info), p = r.c.data.subtree_com;
   return [Math.cos(h) * p[3] + Math.sin(h) * p[4], -Math.sin(h) * p[3] + Math.cos(h) * p[4], p[5]];
 }
 
@@ -1102,7 +1283,7 @@ function showInputs() {
   }
   // ponytail: Schätzung aus einer Messung bei den Standardwerten (rund 110 pro Minute, 24 neue
   // Kreaturen à 8 s). Glieder und Rechner ändern das; genauer wäre eine Messung pro Einstellung.
-  const perMin = 110 * (24 * 8) / (Math.max(1, s.pop - s.keep) * (SETTLE + s.trial));
+  const perMin = 110 * (24 * 8) / (Math.max(1, s.pop - s.keep) * (SETTLE + (s.course ? 5 : 1) * s.trial));
   $('estimate').textContent = `about ${Math.round(perMin)} generations per minute`;
   $('apply').disabled = JSON.stringify(s) === JSON.stringify(S);
 }

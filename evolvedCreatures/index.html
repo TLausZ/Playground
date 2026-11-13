@@ -1560,8 +1560,7 @@ function frame(now) {
   }
 
   // Alle laufen in Echtzeit und im Gleichschritt; nach einem Durchlauf neu aufstellen.
-  const lead = race[0].c;
-  const restarted = lead.step >= N;
+  const restarted = race.every(r => r.out || r.c.step >= N);   // Durchlauf um, oder keine Figur läuft mehr
   if (restarted) startRace();
   const steps = paused ? 0 : Math.min(10, Math.round((now - last) / 1000 / DT), N - race[0].c.step);
   last = now;

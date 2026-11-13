@@ -29,6 +29,11 @@
   header a { color: var(--ink-2); }
   header .btns { margin-left: auto; display: flex; gap: 6px; }
   #live { color: var(--ink-2); font-size: 12px; }
+  /* «On air»: roter Punkt, der leise pulsiert, solange die Seite live mitliest. */
+  #live:not(:empty)::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; vertical-align: 1px;
+    background: var(--highlight); box-shadow: 0 0 6px var(--highlight); animation: onair 2s ease-in-out infinite; }
+  @keyframes onair { 50% { opacity: 0.45; box-shadow: 0 0 2px var(--highlight); } }
+  @media (prefers-reduced-motion: reduce) { #live::before { animation: none; } }
   h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); }
   section { padding-top: 14px; border-top: 1px solid var(--rule); min-width: 0; }
   .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 32px; margin-top: 24px; }

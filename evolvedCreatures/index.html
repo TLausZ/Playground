@@ -129,6 +129,9 @@
   #race i { width: 10px; height: 10px; border-radius: 2px; background: var(--ink); opacity: var(--o); }
   .note { margin-top: 6px !important; font-size: 12px; }
   #geno text { font: 12px var(--mono); fill: var(--ink); text-anchor: middle; }
+  #track { width: 100%; display: block; }
+  #track text { font: 10px var(--mono); fill: var(--ink-2); text-anchor: middle; }
+  #track rect[rx] { fill: var(--ink); stroke: var(--surface); stroke-width: 1.5; }
 
   @media (max-width: 760px) {
     body { flex-direction: column; }
@@ -177,6 +180,11 @@
     <h2 data-help="Best and mean fitness of every generation. Hover the chart to read a generation. Ticks along the top mark the generations kept as ghosts.">Fitness per generation</h2>
     <p class="legend"><span><i style="--c: var(--best)"></i>best</span><span><i style="--c: var(--mean)"></i>mean</span><span id="f-read"></span></p>
     <canvas id="fit" height="120" role="img" aria-label="Best and mean fitness per generation"></canvas>
+  </section>
+
+  <section id="coursesec" hidden>
+    <h2 data-help="The 50 m course with its obstacles in their colours. Squares are the creatures on the floor, live: dark the champion, pale its ghosts. The violet line is where the champion's last run ended.">Course</h2>
+    <svg id="track" viewBox="0 0 288 40" role="img" aria-label="Positions of the creatures on the course"></svg>
   </section>
 
   <section>
@@ -1144,6 +1152,29 @@ function startRace() {
     li.addEventListener('mouseleave', () => highlight(null));
     return li;
   }));
+  if (S.course) drawTrack();
+}
+
+// ---- Parcours im Dashboard: Hindernisse in ihrer Grundfarbe, die Kreaturen als Quadrate wie in «On the
+// floor», der violette Strich ist das Ende des letzten Durchlaufs des Champions (`reach`).
+const TX = x => 4 + Math.min(Math.max(x, 0), COURSE.finish) / COURSE.finish * 280;
+let reach;
+function drawTrack() {
+  const svg = $('track');
+  if (!svg.firstChild) {
+    $('coursesec').hidden = false;
+    const legs = COURSE.legs.map(l => `<rect x="${TX(l.x0)}" y="14" width="${TX(l.x1) - TX(l.x0)}" height="8" style="fill: var(--${l.name === 'Slalom' ? 'coral' : l.name.toLowerCase()}-side)"/>`);
+    const ticks = [0, 10, 20, 30, 40, 50].map(m => `<text x="${TX(m)}" y="37">${m}</text>`);
+    svg.innerHTML = `<line x1="${TX(0)}" x2="${TX(COURSE.finish)}" y1="18" y2="18" style="stroke: var(--rule); stroke-width: 2"/>${legs.join('')}${ticks.join('')}`
+      + `<line id="reach" y1="8" y2="28" visibility="hidden" style="stroke: var(--best); stroke-width: 2"/><g id="marks"></g>`;
+  }
+  // Champion zuletzt, damit er oben liegt.
+  $('marks').replaceChildren(...race.map(r => {
+    r.mark = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    for (const [k, v] of Object.entries({ y: 14.5, width: 7, height: 7, rx: 1.5, opacity: ALPHA[r.level] })) r.mark.setAttribute(k, v);
+    return r.mark;
+  }).reverse());
+  if (reach !== undefined) { $('reach').setAttribute('x1', TX(reach)); $('reach').setAttribute('x2', TX(reach)); $('reach').setAttribute('visibility', 'visible'); }
 }
 
 // Schwerpunkt in gedrehten Koordinaten (Laufrichtung = +x).
@@ -1561,7 +1592,7 @@ function frame(now) {
 
   // Alle laufen in Echtzeit und im Gleichschritt; nach einem Durchlauf neu aufstellen.
   const restarted = race.every(r => r.out || r.c.step >= N);   // Durchlauf um, oder keine Figur läuft mehr
-  if (restarted) startRace();
+  if (restarted) { reach = race[0].c.data.subtree_com[3]; startRace(); }
   const steps = paused ? 0 : Math.min(10, Math.round((now - last) / 1000 / DT), N - race[0].c.step);
   last = now;
   // Auf dem Parcours gilt dieselbe Regel wie in der Bewertung (alle 50 Schritte ab Messbeginn): Wo die
@@ -1589,6 +1620,7 @@ function frame(now) {
         m[i * 9 + 6], m[i * 9 + 7], m[i * 9 + 8], p[i * 3 + 2],
         0, 0, 0, 1);
     });
+    if (S.course) r.mark.setAttribute('x', TX(r.c.data.subtree_com[3]) - 3.5);
   }
 
   const [x, y] = com(race[0]);

@@ -14,8 +14,8 @@
     --surface: #FCFBF7;
     --ink: #26251F;
     --ink-2: #5E5B52;
-    --course-top: #CFC9BC;
-    --course-side: #8F897C;
+    --coral-top: #FFB4A0;
+    --coral-side: #E2614D;
     --mono: ui-monospace, "SF Mono", Menlo, monospace;
   }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--horizon); color: var(--ink); font: 13px/1.45 system-ui, -apple-system, sans-serif; }
@@ -56,40 +56,40 @@ const prism = (profile, y0, y1) => profile.flatMap(([x, z]) => [[x, y0, z], [x, 
 const stairs = (x0, n, run, rise, y0, y1, down) => Array.from({ length: n }, (_, i) =>
   down ? box(x0 + i * run, x0 + (i + 1) * run, y0, y1, 0, (n - i) * rise) : box(x0 + i * run, x0 + (i + 1) * run, y0, y1, 0, (i + 1) * rise));
 
-function buildCourse() {
-  const legs = [], add = (name, x0, x1, parts) => legs.push({ name, x0, x1, parts });
+// Jedes Hindernis kennt seine Länge und baut sich ab x0. Zwischen den Hindernissen liegen GAP Meter freie Bahn,
+// genug zum Anlaufen und um nach einem Hindernis wieder in Tritt zu kommen.
+const GAP = 4, START = 0, LEAD = 3;
+const SLALOM = [];   // Slalom: auf welcher Seite jede Stange passiert werden muss (+1 links, y > 0). Wer an einer
+                     // Stange auf der falschen Seite vorbeikommt, scheidet aus; der Fortschritt zählt dann nur bis dort.
+const OBSTACLES = [
   // 1. Zwei flache Buckel über die ganze Breite.
-  const hump = x => prism([[x, 0], [x + 0.3, 0.08], [x + 0.8, 0.14], [x + 1.3, 0.08], [x + 1.6, 0]], -W, W);
-  add('Bumps', 1.5, 4.7, [hump(1.5), hump(3.1)]);
+  { name: 'Bumps', len: 3.2, build: x => [0, 1.6].map(d => prism([[x + d, 0], [x + d + 0.3, 0.08], [x + d + 0.8, 0.14], [x + d + 1.3, 0.08], [x + d + 1.6, 0]], -W, W)) },
   // 2. Zwei tiefe Leisten zum Überspringen, massiv (sonst kriechen kleine Kreaturen darunter durch).
-  const bar = x => prism([[x - 0.08, 0], [x, 0.12], [x + 0.08, 0]], -W, W);
-  add('Bars', 5.6, 6.8, [bar(5.7), bar(6.7)]);
+  { name: 'Bars', len: 1.16, build: x => [0.08, 1.08].map(c => prism([[x + c - 0.08, 0], [x + c, 0.12], [x + c + 0.08, 0]], -W, W)) },
   // 3. Vier Treppen, abwechselnd links und rechts. Daneben ein Block gleicher Höhe mit senkrechter Wand.
-  const stairsLeg = [];
-  for (let k = 0; k < 4; k++) {
-    const x = 8 + k * 2, left = k % 2 === 0, [sy0, sy1] = left ? [0, W] : [-W, 0], [by0, by1] = left ? [-W, 0] : [0, W];
-    stairsLeg.push(...stairs(x, 3, 0.2, 0.06, sy0, sy1, false), box(x + 0.6, x + 1.0, sy0, sy1, 0, 0.18),
-      ...stairs(x + 1.0, 3, 0.2, 0.06, sy0, sy1, true), box(x, x + 1.6, by0, by1, 0, 0.18));
-  }
-  add('Stairs', 8, 15.6, stairsLeg);
-  // 4. Fünf Slalomstangen. Achteckige Säulen, 2,5 cm Radius, 50 cm hoch.
-  const pole = x => Array.from({ length: 8 }, (_, i) => [x + 0.025 * Math.cos(i * Math.PI / 4), 0.025 * Math.sin(i * Math.PI / 4)])
-    .flatMap(([px, py]) => [[px, py, 0], [px, py, 0.5]]);
-  add('Slalom', 16.4, 22.4, SLALOM.map(p => pole(p.x)));
+  { name: 'Stairs', len: 7.6, build: x0 => [0, 1, 2, 3].flatMap(k => {
+    const x = x0 + k * 2, left = k % 2 === 0, [sy0, sy1] = left ? [0, W] : [-W, 0], [by0, by1] = left ? [-W, 0] : [0, W];
+    return [...stairs(x, 3, 0.2, 0.06, sy0, sy1, false), box(x + 0.6, x + 1.0, sy0, sy1, 0, 0.18),
+      ...stairs(x + 1.0, 3, 0.2, 0.06, sy0, sy1, true), box(x, x + 1.6, by0, by1, 0, 0.18)];
+  }) },
+  // 4. Fünf Slalomstangen, 1,2 m auseinander. Achteckige Säulen, 2,5 cm Radius, 50 cm hoch.
+  { name: 'Slalom', len: 4.8, build: x0 => [0, 1, 2, 3, 4].map(i => {
+    const x = x0 + i * 1.2;
+    SLALOM.push({ x, side: i % 2 ? -1 : 1 });
+    return Array.from({ length: 8 }, (_, k) => [x + 0.025 * Math.cos(k * Math.PI / 4), 0.025 * Math.sin(k * Math.PI / 4)])
+      .flatMap(([px, py]) => [[px, py, 0], [px, py, 0.5]]);
+  }) },
   // 5. Zwei Keile: Rampe hinauf, hinten senkrechte Kante.
-  const wedge = x => prism([[x, 0], [x + 1.2, 0.15], [x + 1.2, 0]], -W, W);
-  add('Wedges', 23, 26, [wedge(23), wedge(24.8)]);
+  { name: 'Wedges', len: 3, build: x => [0, 1.8].map(d => prism([[x + d, 0], [x + d + 1.2, 0.15], [x + d + 1.2, 0]], -W, W)) },
   // 6. Treppe hinauf links, Plattform, Treppe hinunter rechts. Die anderen Hälften sind Block mit Wand.
-  add('Staircase', 27.5, 30.5, [...stairs(27.5, 5, 0.2, 0.06, 0, W, false), box(27.5, 28.5, -W, 0, 0, 0.3),
-    box(28.5, 29.5, -W, W, 0, 0.3),
-    ...stairs(29.5, 5, 0.2, 0.06, -W, 0, true), box(29.5, 30.5, 0, W, 0, 0.3)]);
-  return legs;
+  { name: 'Staircase', len: 3, build: x => [...stairs(x, 5, 0.2, 0.06, 0, W, false), box(x, x + 1, -W, 0, 0, 0.3),
+    box(x + 1, x + 2, -W, W, 0, 0.3), ...stairs(x + 2, 5, 0.2, 0.06, -W, 0, true), box(x + 2, x + 3, 0, W, 0, 0.3)] },
+];
+function buildCourse() {
+  let x = START + LEAD;
+  return OBSTACLES.map(o => { const leg = { name: o.name, x0: x, x1: x + o.len, parts: o.build(x) }; x += o.len + GAP; return leg; });
 }
-// Slalom: auf welcher Seite jede Stange passiert werden muss (+1 links, y > 0). Wer an einer Stange auf der
-// falschen Seite vorbeikommt, scheidet aus; der Fortschritt zählt dann nur bis zu dieser Stange.
-const SLALOM = [17, 18.2, 19.4, 20.6, 21.8].map((x, i) => ({ x, side: i % 2 ? -1 : 1 }));
-const START = 0, FINISH = 32;
-const COURSE = buildCourse();
+const COURSE = buildCourse(), FINISH = COURSE.at(-1).x1 + LEAD;
 //</course>
 
 // ---- Szene wie index.html, z oben.
@@ -122,7 +122,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, token('--floor-dark'), 1.5));
 const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 1024);
-Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 4, bottom: -4, near: 1, far: 40 });
+Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 4, bottom: -4, near: 1, far: 40 });
 sun.shadow.bias = -0.0005;
 sun.position.set(FINISH / 2 - 6, -8, 14);
 sun.target.position.set(FINISH / 2, 0, 0);
@@ -146,19 +146,32 @@ floor.receiveShadow = true;
 scene.add(floor);
 
 // ---- Parcours
-// Laufflächen hell, Seiten dunkel, wie Tritt und Setzstufe; so liest man die Stufen auch von schräg oben.
+// Koralle: Laufflächen hell, Seiten dunkel, so liest man Stufen auch von schräg oben. Jedes Hindernis
+// verschiebt den Ton ein wenig (vorne pfirsich, hinten rosa), Teile eines Hindernisses wechseln leicht in der Helligkeit.
 const courseMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-const poleMat = new THREE.MeshLambertMaterial({ color: token('--ink-2') });
-const top = new THREE.Color(token('--course-top')), side = new THREE.Color(token('--course-side'));
-function shaded(geo) {
+const TOP = new THREE.Color(token('--coral-top')), SIDE = new THREE.Color(token('--coral-side'));
+function shaded(geo, hue, light) {
+  const top = TOP.clone().offsetHSL(hue, 0, light), side = SIDE.clone().offsetHSL(hue, 0, light);
   const n = geo.attributes.normal, c = new Float32Array(n.count * 3);
   for (let i = 0; i < n.count; i++) (n.getZ(i) > 0.5 ? top : side).toArray(c, i * 3);
   geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
   return geo;
 }
-for (const leg of COURSE) for (const verts of leg.parts) {
-  const geo = new ConvexGeometry(verts.map(v => new THREE.Vector3(...v))), isPole = leg.name === 'Slalom';
-  const mesh = new THREE.Mesh(isPole ? geo : shaded(geo), isPole ? poleMat : courseMat);
+// Slalomstangen: gestreift wie Torstangen, Koralle und Weiss im 10-cm-Takt.
+const stripes = document.createElement('canvas');
+stripes.width = 1; stripes.height = 5;
+const sctx = stripes.getContext('2d');
+for (let i = 0; i < 5; i++) { sctx.fillStyle = i % 2 ? token('--surface') : token('--coral-side'); sctx.fillRect(0, i, 1, 1); }
+const stripeTex = new THREE.CanvasTexture(stripes);
+stripeTex.magFilter = THREE.NearestFilter;
+stripeTex.colorSpace = THREE.SRGBColorSpace;
+const poleMat = new THREE.MeshLambertMaterial({ map: stripeTex });
+for (const [li, leg] of COURSE.entries()) for (const [pi, verts] of leg.parts.entries()) {
+  let mesh;
+  if (leg.name === 'Slalom') {
+    mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 12).rotateX(Math.PI / 2), poleMat);
+    mesh.position.set(verts[0][0] - 0.025, 0, 0.25);
+  } else mesh = new THREE.Mesh(shaded(new ConvexGeometry(verts.map(v => new THREE.Vector3(...v))), (li - 2.5) * -0.012, pi % 2 ? 0.025 : 0), courseMat);
   mesh.castShadow = mesh.receiveShadow = true;
   scene.add(mesh);
 }

@@ -117,8 +117,8 @@
       </section>
 
       <section class="wide" id="coursesec" hidden>
-        <h2 data-help="The course seen from above, to scale, with where the last 3000 runs ended. Below, how many runs ended in each half metre. Grey: time was up. Red: the creature left the track or passed a slalom pole on the wrong side. Violet: it reached the finish. Hover to read a stretch.">Course</h2>
-        <p class="legend"><span><i class="dot" style="--c: var(--mean)"></i>time up</span><span><i class="dot" style="--c: var(--highlight)"></i>left the track or wrong side of a pole</span><span><i class="dot" style="--c: var(--best)"></i>finish</span></p>
+        <h2 data-help="The course seen from above, to scale, with where the last 3000 runs ended. Below, how many runs ended in each half metre. Grey: time was up or the creature stood still for 10 seconds. Red: the creature left the track or passed a slalom pole on the wrong side. Violet: it reached the finish. Hover to read a stretch.">Course</h2>
+        <p class="legend"><span><i class="dot" style="--c: var(--mean)"></i>time up or standing still</span><span><i class="dot" style="--c: var(--highlight)"></i>left the track or wrong side of a pole</span><span><i class="dot" style="--c: var(--best)"></i>finish</span></p>
         <div id="course"></div>
       </section>
 
@@ -170,7 +170,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const STORE = 'evolvedCreatures.v7';                       // derselbe Schlüssel wie in index.html
+const STORE = 'evolvedCreatures.v8';                       // derselbe Schlüssel wie in index.html
 const COLS = ['best', 'mean', 'metres', 'limbs', 'joints', 'types', 'net', 'island', 'ms'];
 const ISLAND_COLORS = ['--node-0', '--node-1', '--node-2', '--node-3', '--best', '--mean'];
 const RUN_COLORS = ['--best', '--node-0', '--node-1', '--node-2', '--node-3'];
@@ -264,7 +264,7 @@ function drawCourse(host, ends) {
     const r = el.getBoundingClientRect(), i = Math.max(0, Math.min(nb - 1, Math.floor((e.clientX - r.left - L) / bw))), b = bins[i];
     const leg = COURSE.legs.find(l => (i + 0.5) * BIN >= l.x0 && (i + 0.5) * BIN <= l.x1);
     cross.setAttribute('x', L + i * bw); cross.setAttribute('visibility', 'visible');
-    tip.textContent = `${(i * BIN).toFixed(1)} to ${((i + 1) * BIN).toFixed(1)} m${leg ? ', ' + leg.name.toLowerCase() : ''}\n${b[0] + b[1] + b[2]} of ${ends.length} runs ended here\n  time up   ${b[0]}\n  out       ${b[1]}\n  finish    ${b[2]}`;
+    tip.textContent = `${(i * BIN).toFixed(1)} to ${((i + 1) * BIN).toFixed(1)} m${leg ? ', ' + leg.name.toLowerCase() : ''}\n${b[0] + b[1] + b[2]} of ${ends.length} runs ended here\n  time/still ${b[0]}\n  out        ${b[1]}\n  finish     ${b[2]}`;
     tip.style.display = 'block';
     tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 14) + 'px';
     tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 10) + 'px';

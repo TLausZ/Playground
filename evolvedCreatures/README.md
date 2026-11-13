@@ -39,8 +39,8 @@ crawling win over rolling.
 By default the creatures run a fixed 50 m obstacle course: two bumps, two low
 bars, two staircases offset to the side, a slalom of five poles, two wedges and
 a staircase up and down. Only progress towards the finish counts, a run lasts
-60 seconds instead of six, and leaving the track or passing a pole on the wrong
-side ends the run at that point. `course.html` lets you fly through the course
+60 seconds instead of six, and leaving the track, passing a pole on the wrong
+side or making no progress for ten seconds ends the run at that point. `course.html` lets you fly through the course
 on its own. Switch Course off under Settings for the open checkerboard.
 
 With Jump on, creatures evolve to jump instead: fitness is the greatest height

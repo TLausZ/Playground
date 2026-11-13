@@ -183,7 +183,7 @@
   </section>
 
   <section id="coursesec" hidden>
-    <h2 data-help="The 50 m course seen from above, obstacles in their colours. Dots are where the last 3000 runs ended: grey when time was up, red when the creature left the track or passed a pole on the wrong side, violet at the finish. Squares are the creatures on the floor, live: dark the champion, pale its ghosts. The violet line is where the champion's last run ended.">Course</h2>
+    <h2 data-help="The 50 m course seen from above, obstacles in their colours. Dots are where the last 3000 runs ended: grey when time was up or the creature stood still for 10 seconds, red when the creature left the track or passed a pole on the wrong side, violet at the finish. Squares are the creatures on the floor, live: dark the champion, pale its ghosts. The violet line is where the champion's last run ended.">Course</h2>
     <svg id="track" viewBox="0 0 288 48" role="img" aria-label="Positions of the creatures on the course"></svg>
   </section>
 
@@ -265,7 +265,7 @@ const SPEC = [
   { group: 'Body', key: 'recur', label: 'Max chain length', help: 'How often a limb type may repeat along a chain, as in a tail or a leg with several segments.', def: 3, min: 1, max: 5, step: 1 },
   { group: 'Control', key: 'net', label: 'Neural network', help: 'When on, every joint also listens to a small network that reads its own angle, its parent\'s angle, ground contact and the tilt of the body. When off, joints only follow their rhythm.', def: false },   // aus: über eine Stunde gemessen läuft die Evolution ohne Netz besser (CLAUDE.md)
   { group: 'Trial', key: 'jump', label: 'Jump', help: 'When on, creatures jump instead of walk: fitness is the greatest height of their lowest point above the floor, after settling. On the course, each metre of jump height adds 5 m to the progress.', def: false },
-  { group: 'Trial', key: 'course', label: 'Course', help: 'When on, creatures run a fixed 50 m obstacle course: bumps, bars, stairs, a slalom, wedges and a staircase. Only progress towards the finish counts. Leaving the track or passing a slalom pole on the wrong side ends the run there; reaching the finish adds one metre per second left. When off, creatures run on open ground in any direction.', def: true },
+  { group: 'Trial', key: 'course', label: 'Course', help: 'When on, creatures run a fixed 50 m obstacle course: bumps, bars, stairs, a slalom, wedges and a staircase. Only progress towards the finish counts. Leaving the track or passing a slalom pole on the wrong side ends the run there, and so does making no progress for 10 seconds; reaching the finish adds one metre per second left. When off, creatures run on open ground in any direction.', def: true },
   { group: 'Trial', key: 'trial', label: 'Trial length', help: 'Seconds of movement that count for fitness, after two seconds of settling. With the course, a run lasts ten times as long.', def: 6, min: 3, max: 15, step: 1, unit: 's' },
   { group: 'Trial', key: 'upright', label: 'Tumbling scores zero', help: 'When on, a creature that flips its root limb over scores zero, so walking wins over rolling.', def: true },
 ];
@@ -729,6 +729,11 @@ function startEval(g) {
 // passiert (y beim Überqueren ihrer x-Position, zwischen zwei Proben linear geschätzt) oder verlässt der
 // Schwerpunkt die Bahn seitlich, endet die Wertung dort. Am Ziel endet sie auch, jede übrige Sekunde zählt
 // einen Meter dazu, damit die Schnelleren vorne liegen. true heisst: Wertung zu Ende.
+// Wer STALL_S Sekunden lang keine STALL_M Meter über seine bisher beste Weite hinauskommt, steht still:
+// die Wertung endet dort, wo er gerade ist (`job.stall`). Das spart den grössten Teil der Rechenzeit für
+// Kreaturen, die nicht vom Fleck kommen. Grosszügig gewählt: an der ersten Treppe brauchte ein Champion
+// 5 s für knapp 1 m.
+const STALL_S = 10, STALL_M = 0.5;
 const ENDS = [];
 function courseCheck(job, x, y, step) {
   if (job.px !== undefined) for (const s of COURSE.slalom) {
@@ -738,6 +743,8 @@ function courseCheck(job, x, y, step) {
   job.px = x; job.py = y;
   if (Math.abs(y) > COURSE.W) { job.end = x; return true; }
   if (x >= COURSE.finish) { job.end = COURSE.finish; job.bonus = (N - step) * DT; return true; }
+  if (job.bestX === undefined || x >= job.bestX + STALL_M) { job.bestX = x; job.bestStep = step; }
+  else if ((step - job.bestStep) * DT >= STALL_S) { job.end = x; job.stall = true; return true; }
   return false;
 }
 
@@ -784,8 +791,8 @@ function runEval(job, steps) {
     // Mit «Jump» 5 m pro Meter Sprunghöhe dazu: hilft beim Abheben, wiegt aber nie eine freie Bahn auf.
     d = (job.dist + (job.bonus ?? 0) + (S.jump ? 5 * (job.air ?? 0) : 0)) * up;
     if (!Number.isFinite(d)) job.dist = 0;
-    // Endpunkte der letzten Bewertungen fürs Dashboard: x, y, Art (0 Zeit um, 1 Abbruch, 2 Ziel).
-    ENDS.push([job.end ?? c.data.subtree_com[3], job.end === undefined ? c.data.subtree_com[4] : job.py, job.end === undefined ? 0 : job.bonus ? 2 : 1]);
+    // Endpunkte der letzten Bewertungen fürs Dashboard: x, y, Art (0 Zeit um oder Stillstand, 1 Abbruch, 2 Ziel).
+    ENDS.push([job.end ?? c.data.subtree_com[3], job.end === undefined ? c.data.subtree_com[4] : job.py, job.end === undefined || job.stall ? 0 : job.bonus ? 2 : 1]);
     if (ENDS.length > 3000) ENDS.shift();
   } else {
     const dx = c.data.subtree_com[3] - job.x0, dy = c.data.subtree_com[4] - job.y0;
@@ -915,7 +922,7 @@ try { window.history.replaceState(null, '', location.pathname + settingsQuery(S)
 
 // Zustand überlebt einen Neustart. ?reset in der URL beginnt von vorn. Ein Lauf gilt nur mit
 // den Einstellungen, mit denen er entstand; Läufe von vor den Einstellungen haben die Standardwerte.
-const STORE = 'evolvedCreatures.v7';   // stats.html liest denselben Schlüssel
+const STORE = 'evolvedCreatures.v8';   // stats.html liest denselben Schlüssel
 let startedAt = new Date().toISOString();
 try {
   if (resetRequested) localStorage.removeItem(STORE);

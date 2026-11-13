@@ -792,7 +792,7 @@ function runEval(job, steps) {
     d = (job.dist + (job.bonus ?? 0) + (S.jump ? 5 * (job.air ?? 0) : 0)) * up;
     if (!Number.isFinite(d)) job.dist = 0;
     // Endpunkte der letzten Bewertungen fürs Dashboard: x, y, Art (0 Zeit um oder Stillstand, 1 Abbruch, 2 Ziel).
-    ENDS.push([job.end ?? c.data.subtree_com[3], job.end === undefined ? c.data.subtree_com[4] : job.py, job.end === undefined || job.stall ? 0 : job.bonus ? 2 : 1]);
+    ENDS.push(job.endPoint = [job.end ?? c.data.subtree_com[3], job.end === undefined ? c.data.subtree_com[4] : job.py, job.end === undefined || job.stall ? 0 : job.bonus ? 2 : 1]);
     if (ENDS.length > 3000) ENDS.shift();
   } else {
     const dx = c.data.subtree_com[3] - job.x0, dy = c.data.subtree_com[4] - job.y0;
@@ -839,72 +839,80 @@ let ghosts = [];    // archivierte Champions, ältester zuerst
 // Arbeitet ms Millisekunden an der laufenden Generation. Ist sie durch: die besten KEEP
 // überleben unverändert (und werden nicht neu bewertet, die Physik ist deterministisch),
 // der Rest sind Nachkommen von ihnen. Eine Generation ist ein Schritt einer Insel.
-// ponytail: läuft im Hauptthread mit Zeitbudget pro Frame. Web Worker, sobald das nicht reicht.
+// So rechnen die Läufe in Node und die Seite, solange keine Web Worker bereit sind (siehe `pump`).
 function evolveStep(ms) {
   const end = performance.now() + ms;
   while (performance.now() < end) {
     if (!job) {
-      const isl = islands[turn];
-      current = isl.pop.find(p => p.fit === undefined);
-      if (!current) {
-        const pop = isl.pop.sort((a, b) => b.fit - a.fit);
-        isl.mean = pop.reduce((a, p) => a + p.fit, 0) / POP;
-        // generation im Champion ist die Generation, in der diese Kreatur zum ersten Mal vorn lag.
-        if (!isl.top || pop[0].fit > isl.top.fit) {
-          const p = pop[0];
-          isl.top = { g: p.g, fit: p.fit, dist: p.dist, heading: p.heading, generation, limbs: p.limbs, joints: p.joints, types: p.types, net: p.net };
-          isl.stale = 0;
-        } else isl.stale++;
-        const r3 = v => Math.round((v ?? 0) * 1000) / 1000, seen = islands.filter(i => i.top);
-        if (!champion || isl.top.fit > champion.fit) {
-          champion = isl.top;
-          const t = champion;
-          events.push({ gen: generation + 1, type: 'champion', name: nameOf(t.g), island: turn, fit: r3(t.fit), dist: r3(t.dist), limbs: t.limbs, joints: t.joints, types: t.types, net: r3(t.net), g: t.g });
-        }
-        const now = performance.now();
-        history.push([r3(champion.fit), r3(seen.reduce((a, i) => a + i.mean, 0) / seen.length), r3(champion.dist), champion.limbs ?? 0, champion.joints ?? 0,
-          champion.types ?? 0, r3(champion.net), islands.indexOf(islands.find(i => i.top === champion)), Math.round(now - lastGenAt),
-          ...islands.map(i => i.top ? r3(i.top.fit) : 0)]);
-        lastGenAt = now;
-        // Ins Archiv nur, wer besser ist als der letzte Ghost. Sonst liefen bei Stillstand Kopien mit.
-        if ((generation + 1) % GHOST_EVERY === 0 && !(ghosts.at(-1)?.fit >= champion.fit)) {
-          ghosts = [...ghosts, champion].slice(-GHOSTS);
-          events.push({ gen: generation + 1, type: 'ghost', name: nameOf(champion.g) });
-        }
-
-        if (isl.stale >= RESEED && isl.top !== champion) {
-          Object.assign(isl, { pop: randomPop(), top: null, stale: 0 });
-          reseeds++;
-          events.push({ gen: generation + 1, type: 'reseed', island: turn });
-        } else {
-          // Stillstand: ab STALE Generationen ohne Fortschritt gibt es alle STALE Generationen einen
-          // Schub von KICK Generationen: dreifache Mutation, und der zweite Elternteil ist in der
-          // Hälfte der Fälle ein frisches Zufallsgenom. Reine Zufallskreaturen brächten nichts,
-          // sie fielen in der nächsten Generation wieder heraus.
-          const kicking = isl.stale >= STALE && isl.stale % STALE < KICK;
-          const elite = pop.slice(0, KEEP);
-          // Nachkommen: Kopie, Crossover (S.cross) oder Grafting (S.graft), danach Mutationen.
-          // Standard 60/10/30. Sims nimmt 40/30/30 bei 300 Kreaturen.
-          const partner = () => kicking && Math.random() < 0.5 ? randomGenome() : pick(elite).g;
-          isl.pop = elite.concat(Array.from({ length: POP - KEEP }, () => {
-            const a = pick(elite).g, r = Math.random();
-            let g = r < 1 - S.cross - S.graft ? a : r < 1 - S.graft ? crossover(a, partner()) : graft(a, partner());
-            for (let k = 0; k < MUTATIONS * (kicking ? 3 : 1); k++) g = mutate(g);
-            return { g };
-          }));
-        }
-        generation++;
-        turn = (turn + 1) % ISLANDS;
-        continue;
-      }
+      current = islands[turn].pop.find(p => p.fit === undefined);
+      if (!current) { closeGeneration(); continue; }
       job = startEval(current.g);
     }
     const fit = runEval(job, 100);
-    if (fit !== undefined) {
-      Object.assign(current, { fit, heading: job.heading ?? 0, dist: job.dist ?? 0, limbs: job.limbs ?? 0, joints: job.joints ?? 0, types: job.types ?? 0, net: job.net ?? 0 });
-      job = null;
-    }
+    if (fit !== undefined) { Object.assign(current, result(fit, job)); job = null; }
   }
+}
+const result = (fit, j) => ({ fit, heading: j.heading ?? 0, dist: j.dist ?? 0, limbs: j.limbs ?? 0, joints: j.joints ?? 0, types: j.types ?? 0, net: j.net ?? 0 });
+
+// Eine ganze Bewertung am Stück, für die Web Worker der Seite. `end` ist der Endpunkt auf dem Parcours.
+function evaluate(g) {
+  const j = startEval(g);
+  let fit;
+  while ((fit = runEval(j, N)) === undefined);
+  return { ...result(fit, j), end: j.endPoint };
+}
+
+// Schliesst die Generation der Insel ab, die an der Reihe ist: alle ihre Kreaturen sind bewertet.
+function closeGeneration() {
+  const isl = islands[turn];
+  const pop = isl.pop.sort((a, b) => b.fit - a.fit);
+  isl.mean = pop.reduce((a, p) => a + p.fit, 0) / POP;
+  // generation im Champion ist die Generation, in der diese Kreatur zum ersten Mal vorn lag.
+  if (!isl.top || pop[0].fit > isl.top.fit) {
+    const p = pop[0];
+    isl.top = { g: p.g, fit: p.fit, dist: p.dist, heading: p.heading, generation, limbs: p.limbs, joints: p.joints, types: p.types, net: p.net };
+    isl.stale = 0;
+  } else isl.stale++;
+  const r3 = v => Math.round((v ?? 0) * 1000) / 1000, seen = islands.filter(i => i.top);
+  if (!champion || isl.top.fit > champion.fit) {
+    champion = isl.top;
+    const t = champion;
+    events.push({ gen: generation + 1, type: 'champion', name: nameOf(t.g), island: turn, fit: r3(t.fit), dist: r3(t.dist), limbs: t.limbs, joints: t.joints, types: t.types, net: r3(t.net), g: t.g });
+  }
+  const now = performance.now();
+  history.push([r3(champion.fit), r3(seen.reduce((a, i) => a + i.mean, 0) / seen.length), r3(champion.dist), champion.limbs ?? 0, champion.joints ?? 0,
+    champion.types ?? 0, r3(champion.net), islands.indexOf(islands.find(i => i.top === champion)), Math.round(now - lastGenAt),
+    ...islands.map(i => i.top ? r3(i.top.fit) : 0)]);
+  lastGenAt = now;
+  // Ins Archiv nur, wer besser ist als der letzte Ghost. Sonst liefen bei Stillstand Kopien mit.
+  if ((generation + 1) % GHOST_EVERY === 0 && !(ghosts.at(-1)?.fit >= champion.fit)) {
+    ghosts = [...ghosts, champion].slice(-GHOSTS);
+    events.push({ gen: generation + 1, type: 'ghost', name: nameOf(champion.g) });
+  }
+
+  if (isl.stale >= RESEED && isl.top !== champion) {
+    Object.assign(isl, { pop: randomPop(), top: null, stale: 0 });
+    reseeds++;
+    events.push({ gen: generation + 1, type: 'reseed', island: turn });
+  } else {
+    // Stillstand: ab STALE Generationen ohne Fortschritt gibt es alle STALE Generationen einen
+    // Schub von KICK Generationen: dreifache Mutation, und der zweite Elternteil ist in der
+    // Hälfte der Fälle ein frisches Zufallsgenom. Reine Zufallskreaturen brächten nichts,
+    // sie fielen in der nächsten Generation wieder heraus.
+    const kicking = isl.stale >= STALE && isl.stale % STALE < KICK;
+    const elite = pop.slice(0, KEEP);
+    // Nachkommen: Kopie, Crossover (S.cross) oder Grafting (S.graft), danach Mutationen.
+    // Standard 60/10/30. Sims nimmt 40/30/30 bei 300 Kreaturen.
+    const partner = () => kicking && Math.random() < 0.5 ? randomGenome() : pick(elite).g;
+    isl.pop = elite.concat(Array.from({ length: POP - KEEP }, () => {
+      const a = pick(elite).g, r = Math.random();
+      let g = r < 1 - S.cross - S.graft ? a : r < 1 - S.graft ? crossover(a, partner()) : graft(a, partner());
+      for (let k = 0; k < MUTATIONS * (kicking ? 3 : 1); k++) g = mutate(g);
+      return { g };
+    }));
+  }
+  generation++;
+  turn = (turn + 1) % ISLANDS;
 }
 //</core>
 
@@ -1230,7 +1238,7 @@ function drawTrack() {
   drawEnds();
   // Champion zuletzt, damit er oben liegt.
   $('marks').replaceChildren(...race.map(r => {
-    r.mark = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    r.mark = document.createElementNS(svg.namespaceURI, 'rect');
     for (const [k, v] of Object.entries({ width: 6, height: 6, rx: 1.5, opacity: ALPHA[r.level] })) r.mark.setAttribute(k, v);
     return r.mark;
   }).reverse());
@@ -1644,6 +1652,70 @@ function steerCamera() {
   if (on('a')) pan.sub(v3);
 }
 
+// ---- Bewertung in Web Workern. Im Hauptthread reichte es nur für 8 ms pro Frame, also höchstens einen halben
+// Kern. Jeder Worker lädt MuJoCo selbst und führt den Kern aus: Er steht als Text in diesem Skript, zwischen
+// denselben Markern, die auch scripts/night_run.mjs ausschneidet. Ein Worker bewertet eine Kreatur am Stück
+// (`evaluate`), die Seite verteilt die offenen Kreaturen der Insel, die an der Reihe ist, und schliesst die
+// Generation ab, sobald alle zurück sind. Die Physik ist deterministisch, das Ergebnis also dasselbe wie im
+// Hauptthread. Solange kein Worker bereit ist, oder wenn keiner startet, rechnet der Hauptthread wie bisher.
+const sent = new WeakSet(), idle = [];   // verschickte Kreaturen (nicht im Speicherstand), freie Worker
+let pool = 0;                            // bereite Worker
+function pump() {
+  // Ein verborgener Tab rechnet nicht weiter, wie bisher: gespeichert wird nur in `frame`.
+  while (pool && !paused && !document.hidden) {
+    const open = islands[turn].pop.filter(p => p.fit === undefined);
+    if (!open.length) { closeGeneration(); continue; }
+    for (const p of open) if (!sent.has(p)) {
+      const w = idle.pop();
+      if (!w) return;
+      sent.add(p); w.creature = p; w.postMessage(p.g);
+    }
+    return;
+  }
+}
+try {
+  const core = document.querySelector('script[type=module]').textContent.split('//<' + 'core>')[1].split('//</' + 'core>')[0];
+  // Klassischer Worker mit einer async-Funktion um alles: Modul-Worker aus Blob-URLs verweigert Chrome unter file://.
+  const source = `(async () => {
+const init = await new Promise(r => { onmessage = e => r(e.data); });
+const SETTINGS_RAW = init.settings;
+const mujoco = await (await import(init.code ? URL.createObjectURL(new Blob([init.code], { type: 'text/javascript' })) : init.url)).default(init.wasm ? { wasmBinary: init.wasm, locateFile: file => file } : undefined);
+//` + core + `
+onmessage = e => postMessage(evaluate(e.data));
+postMessage('ready');
+})().catch(() => close());`;
+  const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+  // Offline-Fassung: mujoco.js ist dort eine Blob-URL der Seite, und die darf ein Worker unter file:// nicht
+  // laden (anderer Ursprung). Darum bekommt er den Text und macht daraus seine eigene Blob-URL.
+  const lib = import.meta.resolve('mujoco'), code = lib.startsWith('blob:') ? await (await fetch(lib)).text() : undefined;
+  // Zwei Kerne bleiben für Anzeige und System, höchstens 8 Worker.
+  for (let i = Math.min(8, Math.max(1, (navigator.hardwareConcurrency || 2) - 2)); i > 0; i--) {
+    const w = new Worker(url);
+    w.onmessage = e => {
+      if (e.data === 'ready') {
+        w.ready = true;
+        // Der erste bereite Worker löst den Hauptthread ab; dessen angefangene Bewertung verfällt.
+        if (!pool++ && job) { if (job.c) free(job.c); job = null; }
+      } else {
+        const { end, ...res } = e.data;
+        Object.assign(w.creature, res);
+        if (end) { ENDS.push(end); if (ENDS.length > 3000) ENDS.shift(); }
+      }
+      idle.push(w); pump();
+    };
+    // Ein Worker, der nicht startet oder abstürzt, fällt weg; seine Kreatur geht an einen anderen.
+    w.onerror = () => {
+      w.terminate();
+      if (w.ready) pool--;
+      w.ready = false;
+      if (idle.includes(w)) idle.splice(idle.indexOf(w), 1);
+      if (w.creature?.fit === undefined && w.creature) sent.delete(w.creature);
+      pump();
+    };
+    w.postMessage({ settings: S, url: lib, code, wasm: window.MUJOCO_WASM });
+  }
+} catch (e) { /* keine Worker: der Hauptthread rechnet */ }
+
 // ---- Hauptschleife
 startRace(); drawTiles(); drawFitness();
 let last = performance.now(), rateAt = last, rateGen = generation;
@@ -1651,7 +1723,7 @@ const focus = new THREE.Vector3(0, 0, 0.4), v3 = new THREE.Vector3(), pan = new 
 
 function frame(now) {
   requestAnimationFrame(frame);
-  if (!paused) evolveStep(8);
+  if (pool) pump(); else if (!paused) evolveStep(8);
   if (generation !== savedGeneration && !restarting) {
     savedGeneration = generation;
     // ponytail: schreibt jede Generation den ganzen Stand. Bei sehr langen Läufen history ausdünnen.

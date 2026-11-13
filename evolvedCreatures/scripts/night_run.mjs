@@ -8,7 +8,7 @@
 //
 // Dauer: 30m, 3h oder 1.5h. Einstellungen wie in der URL der Seite (Schlüssel aus SPEC), alles
 // andere bleibt Standard. --runs: parallele Läufe (Standard 1), --name: Teil des Dateinamens,
-// --dir: Ordner relativ zum Projekt (Standard runs).
+// --dir: Ordner, relativ zum Projekt oder absolut (Standard runs).
 // Ergebnis: <dir>/Evolved Creatures night <name> <n>.json. Auf dem Mac bleibt das System wach, solange
 // das Skript läuft; der Bildschirm darf ausgehen.
 // Braucht Node 18 oder neuer. MuJoCo kommt aus scripts/.cache (beim ersten Lauf von jsDelivr geladen).
@@ -49,7 +49,7 @@ const core = '//' + readFileSync(path.join(ROOT, 'index.html'), 'utf8').split('/
 const A = new Function('mujoco', 'SETTINGS_RAW', core + `; return { evolveStep, S, COLUMNS,
   get generation(){return generation}, get history(){return history}, get events(){return events}, get reseeds(){return reseeds} };`)(mujoco, settings);
 
-const n = worker ?? 1, out = path.join(ROOT, dir, `Evolved Creatures night ${name} ${n}.json`), t0 = Date.now(), startedAt = new Date().toISOString();
+const n = worker ?? 1, out = path.resolve(ROOT, dir, `Evolved Creatures night ${name} ${n}.json`), t0 = Date.now(), startedAt = new Date().toISOString();
 mkdirSync(path.dirname(out), { recursive: true });
 const save = () => writeFileSync(out, JSON.stringify({ format: 'evolvedCreaturesRun', version: 1, exportedAt: new Date().toISOString(), startedAt,
   settings: A.S, columns: A.COLUMNS, generation: A.generation, reseeds: A.reseeds, history: A.history, events: A.events }));

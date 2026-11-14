@@ -37,7 +37,7 @@ factor, and a creature that flips its root limb over scores zero. Walking and
 crawling win over rolling.
 
 By default the creatures run a fixed 50 m obstacle course: two bumps, two low
-bars, twelve loose balls of different size and weight, a staircase up and down, four wedges
+bars, a band of 24 loose balls of different size and weight, a staircase up and down, four wedges
 tilted to alternate sides and a slalom of five poles. Only progress towards the finish counts, a run lasts
 60 seconds instead of six, and leaving the track, passing a pole on the wrong
 side or making no progress for ten seconds ends the run at that point. `course.html` lets you fly through the course

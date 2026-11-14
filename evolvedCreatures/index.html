@@ -545,11 +545,11 @@ const COURSE = (() => {
     { name: 'Bumps', len: 4, build: x => [0, 2].map(d => prism([[x + d, 0], [x + d + 0.4, 0.1], [x + d + 1, 0.15], [x + d + 1.6, 0.1], [x + d + 2, 0]])) },
     // 2. Zwei tiefe Leisten zum Überspringen, 10 cm hoch, 1 m auseinander. Massiv, sonst kriechen kleine Kreaturen darunter durch.
     { name: 'Bars', len: 1.2, build: x => [0.1, 1.1].map(c => prism([[x + c - 0.1, 0], [x + c, 0.1], [x + c + 0.1, 0]])) },
-    // 3. Zwölf lose Kugeln als Band quer über die ganze Bahn, 2 m lang, in der Mitte der 6 m dieses Abschnitts:
-    //    sechs Spalten im Abstand von 1 m, je zwei Kugeln, im Zickzack versetzt. Radius 10, 15 oder 20 cm, leicht
-    //    (Dichte 30) oder schwer (300), jede Kombination zweimal. Aussen herum geht es nicht.
-    { name: 'Balls', len: 6, build: x => [0, 1, 2, 3, 4, 5].flatMap(c => (c % 2 ? [-0.2, 0.6] : [-0.6, 0.2]).map((d, k) =>
-      ball(x + 3 + d, c - 2.5, [0.1, 0.15, 0.2][(c * 2 + k) % 3], (c + k) % 2 ? 300 : 30))) },
+    // 3. 24 lose Kugeln als Band quer über die ganze Bahn, 2 m lang, in der Mitte der 6 m dieses Abschnitts:
+    //    zwölf Spalten im Abstand von 50 cm, je zwei Kugeln, im Zickzack versetzt. Radius 10, 15 oder 20 cm, leicht
+    //    (Dichte 30) oder schwer (300), jede Kombination viermal. Aussen herum geht es nicht.
+    { name: 'Balls', len: 6, build: x => Array.from({ length: 12 }, (_, c) => (c % 2 ? [-0.2, 0.6] : [-0.6, 0.2]).map((d, k) =>
+      ball(x + 3 + d, c * 0.5 - 2.75, [0.1, 0.15, 0.2][(c * 2 + k) % 3], (c + k) % 2 ? 300 : 30))).flat() },
     // 4. Links 6 Stufen à 20 cm und 5 cm hinauf auf 30 cm, Plattform 1,4 m, rechts 6 Stufen hinunter.
     //    Beide Treppen reichen 50 cm über die Mitte, der Rest daneben ist Block mit Wand.
     { name: 'Staircase', len: 3.8, build: x => [...stairs(x, 6, 0.2, 0.05, -LAP, W, false), box(x, x + 1.2, -W, -LAP, 0, 0.3),
@@ -606,7 +606,7 @@ const COURSE_XML = (() => {
   }));
   // Kugeln: eigene Körper nach dem Parcours, jede nur mit zwei Schiebegelenken (x, y). Frei rollende Kugeln lägen
   // dauernd auf dem Boden auf, und diese Kontakte kosten in jedem Schritt: 12 Stück machten eine Bewertung vier- bis
-  // sechsmal so teuer, so sind es 35 % mehr. Die Dämpfung (3 · Masse) bremst wie Reibung. Sie stossen an Kreatur und
+  // sechsmal so teuer, so waren es 35 % mehr. Die Dämpfung (3 · Masse) bremst wie Reibung. Sie stossen an Kreatur und
   // andere Kugeln (contype 2, conaffinity 3), nicht an Boden und Hindernisse.
   const slide = (axis, d) => `<joint type="slide" axis="${axis}" limited="false" armature="0" damping="${d}"/>`;
   const ballXML = balls.map(([x, y, r, rho]) => {
@@ -947,7 +947,7 @@ try { window.history.replaceState(null, '', location.pathname + settingsQuery(S)
 
 // Zustand überlebt einen Neustart. ?reset in der URL beginnt von vorn. Ein Lauf gilt nur mit
 // den Einstellungen, mit denen er entstand; Läufe von vor den Einstellungen haben die Standardwerte.
-const STORE = 'evolvedCreatures.v15';   // stats.html liest denselben Schlüssel
+const STORE = 'evolvedCreatures.v16';   // stats.html liest denselben Schlüssel
 let startedAt = new Date().toISOString();
 try {
   if (resetRequested) localStorage.removeItem(STORE);

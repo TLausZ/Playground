@@ -263,6 +263,8 @@ const SPEC = [
   { group: 'Body', key: 'shapes', label: 'Round shapes', help: 'When on, limb types can also be spheres, capsules, cylinders or ellipsoids, and a rare mutation switches the shape. When off, every limb is a box, as in Sims\' creatures.', def: true },
   { group: 'Body', key: 'mirror', label: 'Mirrored connections', help: 'Chance that a new connection attaches a mirrored pair of limbs instead of a single one.', def: 0.9, min: 0, max: 1, step: 0.05, unit: '%' },
   { group: 'Body', key: 'recur', label: 'Max chain length', help: 'How often a limb type may repeat along a chain, as in a tail or a leg with several segments.', def: 3, min: 1, max: 5, step: 1 },
+  { group: 'Body', key: 'hip', label: 'Second joint axis', help: 'When on, a limb type can have a second hinge at its joint, with its own range, amplitude and phase. Two axes out of step let a leg lift, swing forward and set down, instead of only swinging.', def: false },
+  { group: 'Control', key: 'wave', label: 'Asymmetric rhythm', help: 'When on, each limb type has a gene for the shape of its rhythm: a slow stroke one way and a quick one back, instead of an even sine. Walking pushes long and recovers fast, jumping winds up slowly and releases fast.', def: false },
   { group: 'Control', key: 'net', label: 'Neural network', help: 'When on, every joint also listens to a small network that reads its own angle, its parent\'s angle, ground contact and the tilt of the body. When off, joints only follow their rhythm.', def: false },   // aus: über eine Stunde gemessen läuft die Evolution ohne Netz besser (CLAUDE.md)
   { group: 'Trial', key: 'jump', label: 'Jump', help: 'When on, creatures jump instead of walk: fitness is the greatest height of their lowest point above the floor, after settling. On the course, each metre of jump height adds 5 m to the progress.', def: false },
   { group: 'Trial', key: 'course', label: 'Course', help: 'When on, creatures run a fixed 50 m obstacle course: bumps, bars, loose balls, a staircase, tilted wedges and a slalom. Only progress towards the finish counts. Leaving the track or passing a slalom pole on the wrong side ends the run there, and so does making no progress for 10 seconds; reaching the finish adds one metre per second left. When off, creatures run on open ground in any direction.', def: true },
@@ -317,6 +319,10 @@ const genes = n => Array.from({ length: n }, Math.random);
 //     gespiegelten Kinds in Perioden], mirror: zweites Kind gespiegelt an der xz-Ebene,
 //     terminal: nur am Ende einer rekursiven Kette. Der Phasenversatz war früher der Schalter `anti`
 //     (0 oder eine halbe Periode); als Gen kann er jeden Wert annehmen.
+// Zweite Gelenkachse (S.hip): Knoten.hip 0 keine, 1 oder 2 eine der beiden anderen Achsen, dazu
+//   Knoten.hv = [Gelenkbereich, Amplitude, Phasenversatz zur ersten Achse in Perioden].
+// Wellenform (S.wave): Knoten.sk = [Anteil der Periode, in dem der Sollwinkel steigt]; 0,5 ist der Sinus.
+// Beide Felder fehlen in Genomen, die ohne den Schalter entstanden: dann eine Achse und Sinus.
 // Netz pro Gliedsorte, wie Sims' lokale Neuronen: jedes Glied dieser Sorte bekommt eine Kopie.
 // NI Eingänge (eigener Winkel, Winkel des Elternglieds, Bodenkontakt, Neigung der Wurzel, Rhythmus,
 // Bias), NH Neuronen mit tanh und Rückkopplung auf sich selbst, ein Ausgang, der zum Rhythmus
@@ -329,7 +335,8 @@ const newWeights = () => [...genes(NH * NI + NH), ...Array(NH).fill(0.5)];
 // Form einer Gliedsorte: 0 Quader, 1 Kugel, 2 Kapsel, 3 Zylinder, 4 Ellipsoid. Ohne S.shapes nur Quader.
 // Fehlt das Feld (ältere Genome), ist es ein Quader.
 const SHAPES = ['box', 'sphere', 'capsule', 'cylinder', 'ellipsoid'];
-const newNode = () => ({ v: genes(5), w: newWeights(), axis: rnd(3), recur: 1 + rnd(S.recur), shape: S.shapes ? rnd(SHAPES.length) : 0, conns: [] });
+const newNode = () => ({ v: genes(5), w: newWeights(), axis: rnd(3), recur: 1 + rnd(S.recur), shape: S.shapes ? rnd(SHAPES.length) : 0, conns: [],
+  ...(S.hip ? { hip: rnd(3), hv: genes(3) } : {}), ...(S.wave ? { sk: genes(1) } : {}) });   // ohne die Schalter kein zusätzlicher Zufall
 // Der Phasenversatz startet wie früher bei 0 (gleichzeitig) oder 0,5 (abwechselnd); Mutationen verschieben ihn.
 const newConn = to => ({ to, v: [...genes(5), Math.random() < 0.5 ? 0.5 : 0], mirror: Math.random() < S.mirror, terminal: false });
 
@@ -339,16 +346,19 @@ const newConn = to => ({ to, v: [...genes(5), Math.random() < 0.5 ? 0.5 : 0], mi
 function mutate(G) {
   const g = structuredClone(G), nodes = g.nodes, conns = nodes.flatMap(n => n.conns), r = Math.random();
   const q = 1 - S.struct, p = S.struct / 15;
+  // Genome aus einem Lauf ohne den Schalter (seed, Import) bekommen die fehlenden Gene hier.
+  for (const n of nodes) { if (S.hip && !n.hv) n.hv = genes(3); if (S.wave && !n.sk) n.sk = [0.5]; }
   if (r < q * 0.7 / 0.85) {
     // Mit Netz trifft ein fester Anteil der Zahlen-Mutationen die Gewichte, der Rest Körper und
     // Rhythmus wie ohne Netz. Gleichmässig über alle Gene verteilt (24 Gewichte pro Gliedsorte)
     // fehlten diese Mutationen bei der Feinarbeit am Körper; gemessen am 12. November 2026.
-    const a = S.net && Math.random() < WEIGHT_SHARE ? pick(nodes).w : pick([g.v, ...nodes.map(n => n.v), ...conns.map(c => c.v)]), i = rnd(a.length);
+    const a = S.net && Math.random() < WEIGHT_SHARE ? pick(nodes).w : pick([g.v, ...nodes.flatMap(n => [n.v, ...(S.hip ? [n.hv] : []), ...(S.wave ? [n.sk] : [])]), ...conns.map(c => c.v)]), i = rnd(a.length);
     a[i] = clamp01(a[i] + noise());
   } else if (r < q) {
     const o = pick([...nodes, ...conns]);
     if (o.conns) {
       if (S.shapes && Math.random() < 0.2) o.shape = rnd(SHAPES.length);   // Zusatzwurf nur mit Formen, sonst bleibt der Zufall wie bisher
+      else if (S.hip && Math.random() < 0.3) o.hip = rnd(3);                // ebenso
       else if (Math.random() < 0.5) o.axis = rnd(3); else o.recur = 1 + rnd(S.recur);
     }
     else {
@@ -378,7 +388,8 @@ function importGenome(g) {
   const nodes = [];
   for (const n of g.nodes) {
     if (!n || !genes(n.v, 5) || !genes(n.w, NW) || ![0, 1, 2].includes(n.axis) || !Number.isInteger(n.recur) || n.recur < 1 || n.recur > 5 || !Array.isArray(n.conns)
-        || (n.shape !== undefined && !(Number.isInteger(n.shape) && n.shape >= 0 && n.shape < SHAPES.length))) return null;
+        || (n.shape !== undefined && !(Number.isInteger(n.shape) && n.shape >= 0 && n.shape < SHAPES.length))
+        || (n.hip !== undefined && ![0, 1, 2].includes(n.hip)) || (n.hv !== undefined && !genes(n.hv, 3)) || (n.sk !== undefined && !genes(n.sk, 1))) return null;
     const conns = [];
     for (const c of n.conns) {
       // Ältere Genome: fünf Gene und der Schalter anti. Daraus wird der Phasenversatz 0 oder 0,5.
@@ -388,7 +399,8 @@ function importGenome(g) {
       conns.push({ to: c.to, v: old ? [...c.v, c.anti ? 0.5 : 0] : [...c.v], mirror: c.mirror, terminal: c.terminal });
     }
     total += conns.length;
-    nodes.push({ v: [...n.v], w: [...n.w], axis: n.axis, recur: n.recur, shape: n.shape ?? 0, conns });
+    nodes.push({ v: [...n.v], w: [...n.w], axis: n.axis, recur: n.recur, shape: n.shape ?? 0, conns,
+      ...(n.hip !== undefined && { hip: n.hip }), ...(n.hv && { hv: [...n.hv] }), ...(n.sk && { sk: [...n.sk] }) });
   }
   return total <= MAX_CONNS ? { v: [...g.v], nodes } : null;
 }
@@ -494,7 +506,13 @@ function limbXML(G, L, out, parent, pj = -1) {
   const force = Math.max(2, 3200 * h[1] * h[2]);                      // Kraft wächst mit dem Querschnitt
   const j = out.joints.length;
   // pj: Gelenk des Elternglieds (-1 an der Wurzel), geom: Index des eigenen Quaders.
-  if (parent) out.joints.push({ range, amp: node.v[4], phase: L.phase, force, node: L.n, pj, geom: out.nodes.length, w: Float64Array.from(node.w, g => 4 * g - 2) });
+  // duty: Anteil der Periode, in dem der Sollwinkel steigt (nur mit Gen sk, sonst Sinus).
+  const duty = node.sk && lerp(0.15, 0.85, node.sk[0]), w = Float64Array.from(node.w, g => 4 * g - 2);
+  if (parent) out.joints.push({ range, amp: node.v[4], phase: L.phase, force, node: L.n, pj, geom: out.nodes.length, w, duty });
+  // Zweite Achse am selben Gelenkpunkt: ein weiteres Gelenk desselben Glieds, gleich nach dem ersten.
+  // So bleibt Gelenk i in qpos[7 + i]; Netz, Anzeige und Aktuatoren behandeln es wie jedes andere.
+  const hip = parent && node.hip && node.hv ? node.hip : 0, range2 = hip && lerp(0.3, 1.3, node.hv[0]);
+  if (hip) out.joints.push({ range: range2, amp: node.hv[1], phase: L.phase + node.hv[2], force, node: L.n, pj, geom: out.nodes.length, w, duty });
   const kids = L.kids.map(k => limbXML(G, k, out, [cx, e, shape !== 0], parent ? j : -1)).join('');
   // Kapsel und Zylinder liegen entlang der Gliedachse (fromto), MuJoCo legt ihre Achse dann auf lokal z.
   const half = shape === 2 ? e[0] - rad : e[0], ends = `fromto="${(cx - half).toFixed(4)} 0 0 ${(cx + half).toFixed(4)} 0 0"`;
@@ -524,9 +542,10 @@ function limbXML(G, L, out, parent, pj = -1) {
   } else t = Math.min(...d.map((di, i) => Math.abs(di) < 1e-9 ? Infinity : (ph[i] - Math.sign(di) * o[i]) / Math.abs(di)));
   const pos = [pcx + o[0] + d[0] * t, d[1] * t, d[2] * t];
   // Spiegelung an der xz-Ebene: Yaw kehrt um, die Drehachse a wird zu (-ax, ay, -az).
-  const axis = [0, 0, 0]; axis[node.axis] = node.axis === 1 ? 1 : s;
+  const axis = a => { const v = [0, 0, 0]; v[a] = a === 1 ? 1 : s; return v.join(' '); };
   return `<body pos="${f3(pos)}" quat="${f3(quat)}">
-    <joint name="j${j}" axis="${axis.join(' ')}" range="${-range} ${range}" damping="${force / 20}"/>${geom}${kids}</body>`;
+    <joint name="j${j}" axis="${axis(node.axis)}" range="${-range} ${range}" damping="${force / 20}"/>${hip ? `
+    <joint name="j${j + 1}" axis="${axis((node.axis + hip) % 3)}" range="${-range2} ${range2}" damping="${force / 20}"/>` : ''}${geom}${kids}</body>`;
 }
 
 //<course>
@@ -741,7 +760,12 @@ function advance(c, n) {
     const t = (c.step - N0) * DT;
     for (let i = 0; i < J; i++) {
       const j = c.joints[i];
-      const osc = Math.sin(2 * Math.PI * (c.freq * t + j.phase));
+      let osc;
+      if (j.duty) {
+        // Verzogener Sinus: steigt während des Anteils duty der Periode, fällt im Rest. Bei 0,5 der Sinus.
+        const ph = c.freq * t + j.phase + 0.25, f = ph - Math.floor(ph), d = j.duty;
+        osc = -Math.cos(2 * Math.PI * (f < d ? 0.5 * f / d : 0.5 + 0.5 * (f - d) / (1 - d)));
+      } else osc = Math.sin(2 * Math.PI * (c.freq * t + j.phase));
       let u = j.amp * osc;
       c.rhySum += Math.abs(u);
       if (c.net) {

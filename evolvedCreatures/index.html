@@ -610,11 +610,11 @@ const COURSE_XML = (() => {
   }));
   // Kugeln: eigene Körper nach dem Parcours, jede nur mit zwei Schiebegelenken (x, y). Frei rollende Kugeln lägen
   // dauernd auf dem Boden auf, und diese Kontakte kosten in jedem Schritt: 12 Stück machten eine Bewertung vier- bis
-  // sechsmal so teuer, so waren es 35 % mehr. Die Dämpfung (3 · Masse) bremst wie Reibung. Sie stossen an Kreatur und
+  // sechsmal so teuer, so waren es 35 % mehr. Die Dämpfung (15 · Masse) bremst wie zäher Boden. Sie stossen an Kreatur und
   // andere Kugeln (contype 2, conaffinity 3), nicht an Boden und Hindernisse.
   const slide = (axis, d) => `<joint type="slide" axis="${axis}" limited="false" armature="0" damping="${d}"/>`;
   const ballXML = balls.map(([x, y, r, rho]) => {
-    const d = +(4 * Math.PI * r ** 3 * rho).toFixed(3);
+    const d = +(20 * Math.PI * r ** 3 * rho).toFixed(3);   // 15 · Masse
     return `<body pos="${n([x, y, r])}">${slide('1 0 0', d)}${slide('0 1 0', d)}<geom type="sphere" size="${r}" density="${rho}" contype="2" conaffinity="3"/></body>`;
   }).join('');
   // ballGeom: so viele feste Geoms liegen zwischen den Gliedern und den Kugeln (Geom der Kugel k: limbs + 1 + ballGeom + k).
@@ -952,7 +952,7 @@ try { window.history.replaceState(null, '', location.pathname + settingsQuery(S)
 
 // Zustand überlebt einen Neustart. ?reset in der URL beginnt von vorn. Ein Lauf gilt nur mit
 // den Einstellungen, mit denen er entstand; Läufe von vor den Einstellungen haben die Standardwerte.
-const STORE = 'evolvedCreatures.v18';   // stats.html liest denselben Schlüssel
+const STORE = 'evolvedCreatures.v19';   // stats.html liest denselben Schlüssel
 let startedAt = new Date().toISOString();
 try {
   if (resetRequested) localStorage.removeItem(STORE);

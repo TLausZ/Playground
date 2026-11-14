@@ -170,7 +170,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const STORE = 'evolvedCreatures.v17';                       // derselbe Schlüssel wie in index.html
+const STORE = 'evolvedCreatures.v18';                       // derselbe Schlüssel wie in index.html
 const COLS = ['best', 'mean', 'metres', 'limbs', 'joints', 'types', 'net', 'island', 'ms'];
 const ISLAND_COLORS = ['--node-0', '--node-1', '--node-2', '--node-3', '--best', '--mean'];
 const RUN_COLORS = ['--best', '--node-0', '--node-1', '--node-2', '--node-3'];
@@ -203,13 +203,13 @@ const COURSE = (() => {
     { name: 'Bumps', len: 4, build: x => [0, 2].map(d => prism([[x + d, 0], [x + d + 0.4, 0.1], [x + d + 1, 0.15], [x + d + 1.6, 0.1], [x + d + 2, 0]])) },
     // 2. Zwei tiefe Leisten zum Überspringen, 10 cm hoch, 1 m auseinander. Massiv, sonst kriechen kleine Kreaturen darunter durch.
     { name: 'Bars', len: 1.2, build: x => [0.1, 1.1].map(c => prism([[x + c - 0.1, 0], [x + c, 0.1], [x + c + 0.1, 0]])) },
-    // 3. 24 lose Kugeln als Band quer über die ganze Bahn, 2 m lang, in der Mitte der 6 m dieses Abschnitts:
-    //    zwölf Spalten im Abstand von 50 cm, je zwei Kugeln, im Zickzack versetzt. Radius 10, 15 oder 20 cm, leicht
-    //    (Dichte 30) oder schwer (300), jede Kombination viermal. Die grossen haben die vierzigfache und vierfache
-    //    Dichte davon: 10 und 40 kg statt 1 und 10. Aussen herum geht es nicht.
-    { name: 'Balls', len: 6, build: x => Array.from({ length: 12 }, (_, c) => (c % 2 ? [-0.2, 0.6] : [-0.6, 0.2]).map((d, k) => {
-      const r = [0.1, 0.15, 0.2][(c * 2 + k) % 3], heavy = (c + k) % 2;
-      return ball(x + 3 + d, c * 0.5 - 2.75, r, r < 0.2 ? (heavy ? 300 : 30) : heavy ? 1200 : 300, heavy);
+    // 3. 48 lose Kugeln als Band quer über die ganze Bahn, 4 m lang, in der Mitte der 6 m dieses Abschnitts:
+    //    zwölf Spalten im Abstand von 50 cm, je vier Kugeln im Abstand von 80 cm, im Zickzack versetzt. Radius 10, 15
+    //    oder 20 cm, leicht oder schwer: 0,13 und 1,3 kg, 0,42 und 4,2 kg, die grossen 10 und 40 kg. Aussen herum
+    //    geht es nicht.
+    { name: 'Balls', len: 6, build: x => Array.from({ length: 12 }, (_, c) => [0, 1, 2, 3].map(k => {
+      const r = [0.1, 0.15, 0.2][(c + k) % 3], heavy = (c + k) % 2;
+      return ball(x + 3 + (c % 2 ? -1 : -1.4) + k * 0.8, c * 0.5 - 2.75, r, r < 0.2 ? (heavy ? 300 : 30) : heavy ? 1200 : 300, heavy);
     })).flat() },
     // 4. Links 6 Stufen à 20 cm und 5 cm hinauf auf 30 cm, Plattform 1,4 m, rechts 6 Stufen hinunter.
     //    Beide Treppen reichen 50 cm über die Mitte, der Rest daneben ist Block mit Wand.

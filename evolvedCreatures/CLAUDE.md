@@ -159,6 +159,7 @@ Nach jeder Generation gehen Generationszähler und Champion in `localStorage` (S
 - `hatch(G, net)`: Jede gebaute Kreatur merkt sich in `c.net`, ob sie ihr Netz benutzt. Die Bewertung nimmt `S.net`, «show» die Einstellung aus dem Eintrag.
 - Hervorheben läuft über den Index im Rennen (`r.index`), nicht über `level`. Eine gezeigte gespeicherte Kreatur teilt ihr Aussehen (level 1) mit dem jüngsten Ghost.
 - `stats.html` rechnet «m/10s» mit der Laufzeit des Parcours (zehnmal «Trial length»), wie `index.html`. Bis zum 14. November 2026 teilte es durch 6 s und zeigte auf dem Parcours das Zehnfache.
+- «live» in `stats.html` steht nur, solange in den letzten zwei Minuten ein neuer Stand ankam (`storage`-Ereignis). Vorher stand es immer da, auch ohne laufende Simulation (TLausZ, 14. November 2026).
 - `stats.html` kennt den Speicherschlüssel und `COLUMNS` als Kopie. Ändert sich eines davon in `index.html`, dort nachziehen.
 - Diagramme in `stats.html` folgen dem Dataviz-Skill: eine y-Achse, Legende ab zwei Reihen, Fadenkreuz mit Tooltip, mehr Punkte als Pixel pro Spalte zusammengefasst (Bestwerte als Maximum).
 - `#helpPop` liegt direkt in `body`, nicht in einem Panel. In einem eingeklappten Panel liesse es sich nicht zeigen. Ist links kein Platz, erscheint es rechts vom Fragezeichen.

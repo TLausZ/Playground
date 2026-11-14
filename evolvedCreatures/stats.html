@@ -368,7 +368,7 @@ function render() {
   $('report').hidden = !run?.history.length;
   $('export').disabled = !run?.history.length;
   if (!run?.history.length) return;
-  const h = run.history, n = h.length, trial = run.settings.trial ?? 6, islandsN = h.at(-1).length - COLS.length;
+  const h = run.history, n = h.length, trial = (run.settings.trial ?? 6) * (run.settings.course ? 10 : 1), islandsN = h.at(-1).length - COLS.length;
   const champs = run.events.filter(e => e.type === 'champion');
   const ms = col(h, 'ms');
   // Generationen pro Minute, geglättet über 25 Generationen; ohne Messung (alte Läufe) leer.
@@ -458,7 +458,7 @@ function select(k) {
   const e = champs[k];
   if (!e) { $('cname').textContent = 'No champion recorded'; $('cfacts').innerHTML = ''; $('geno').innerHTML = ''; return; }
   selected = k;
-  const trial = run.settings.trial ?? 6, next = champs[k + 1];
+  const trial = (run.settings.trial ?? 6) * (run.settings.course ? 10 : 1), next = champs[k + 1];
   $('cname').textContent = e.name;
   $('cfacts').innerHTML = [
     ['took the lead', `generation ${e.gen}, island ${e.island + 1}`],

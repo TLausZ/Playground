@@ -18,7 +18,7 @@ compiled to WebAssembly through its
 
 Live: https://tlausz.github.io/Playground/evolvedCreatures/
 
-![The simulation: the champion and two ghosts on the checkerboard, the networks of its limb types on the left, the dashboard on the right](screenshot.webp)
+![The simulation: the champion and two ghosts at the first bars of the course, the dashboard on the right](screenshot.webp)
 
 Three islands of 30 creatures evolve side by side and take turns. Every
 generation, the creatures of one island get two seconds to get going and six
@@ -95,7 +95,7 @@ genotype, the islands, the body of the champion, how much its networks change
 the rhythm, and the pace. Runs can be exported and compared. It opens from the
 history tile in the panel.
 
-![The statistics page after 292 generations: fitness with every new champion, the band of champions with the genotype of the latest, the islands and the body of the champion](screenshot-stats.webp)
+![The statistics page after 293 generations: fitness with every new champion, the course from above with the point where every run ended, the band of champions with the genotype of the latest](screenshot-stats.webp)
 
 ## Long runs
 

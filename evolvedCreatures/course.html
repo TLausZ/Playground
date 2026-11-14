@@ -56,7 +56,7 @@ import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 // index.html baut daraus die MuJoCo-Geoms und die Anzeige, course.html nur die Anzeige. Der Block steht
 // in beiden Dateien gleich.
 // Teile: { box: [x0, x1, y0, y1, z0, z1] } wird ein Quader, { pole: [x, y, r, h] } ein Zylinder,
-// { ball: [x, y, r, Dichte] } eine lose Kugel, { tilt: [x0, x1, side, h] } ein seitlich geneigter Keil, { verts } allein ein Prisma mit Profil in x-z.
+// { ball: [x, y, r, Dichte, schwer] } eine lose Kugel, { tilt: [x0, x1, side, h] } ein seitlich geneigter Keil, { verts } allein ein Prisma mit Profil in x-z.
 // Keil und Prisma sind konvexe Körper (MuJoCo-Mesh). Jedes Teil hat verts.
 const COURSE = (() => {
   const W = 3, GAP = 4, LEAD = 3;   // halbe Bahnbreite, freie Bahn zwischen Hindernissen, Anlauf und Auslauf
@@ -67,7 +67,7 @@ const COURSE = (() => {
   const stairs = (x0, n, run, rise, y0, y1, down) => Array.from({ length: n }, (_, i) =>
     box(x0 + i * run, x0 + (i + 1) * run, y0, y1, 0, (down ? n - i : i + 1) * rise));
   const tilt = (x0, x1, side, h) => ({ tilt: [x0, x1, side, h], verts: [x0, x1].flatMap(x => [[x, -W, 0], [x, W, 0], [x, side * W, h]]) });   // side +1: links hoch
-  const ball = (x, y, r, density) => ({ ball: [x, y, r, density], verts: boxVerts([x - r, x + r, y - r, y + r, 0, 2 * r]) });
+  const ball = (x, y, r, density, heavy) => ({ ball: [x, y, r, density, heavy], verts: boxVerts([x - r, x + r, y - r, y + r, 0, 2 * r]) });
   const pole = (x, y, r, h) => ({ pole: [x, y, r, h], verts: boxVerts([x - r, x + r, y - r, y + r, 0, h]) });
   const slalom = [];   // Seite je Stange: +1 links (y > 0). Falsche Seite beendet den Lauf an dieser Stange.
   // Masse in runden Zahlen: Stufen 5 cm hoch, Längen auf 10 cm. Mit LEAD und GAP ergibt das genau 50 m.
@@ -78,9 +78,12 @@ const COURSE = (() => {
     { name: 'Bars', len: 1.2, build: x => [0.1, 1.1].map(c => prism([[x + c - 0.1, 0], [x + c, 0.1], [x + c + 0.1, 0]])) },
     // 3. 24 lose Kugeln als Band quer über die ganze Bahn, 2 m lang, in der Mitte der 6 m dieses Abschnitts:
     //    zwölf Spalten im Abstand von 50 cm, je zwei Kugeln, im Zickzack versetzt. Radius 10, 15 oder 20 cm, leicht
-    //    (Dichte 30) oder schwer (300), jede Kombination viermal. Aussen herum geht es nicht.
-    { name: 'Balls', len: 6, build: x => Array.from({ length: 12 }, (_, c) => (c % 2 ? [-0.2, 0.6] : [-0.6, 0.2]).map((d, k) =>
-      ball(x + 3 + d, c * 0.5 - 2.75, [0.1, 0.15, 0.2][(c * 2 + k) % 3], (c + k) % 2 ? 300 : 30))).flat() },
+    //    (Dichte 30) oder schwer (300), jede Kombination viermal. Die grossen haben die vierzigfache und vierfache
+    //    Dichte davon: 10 und 40 kg statt 1 und 10. Aussen herum geht es nicht.
+    { name: 'Balls', len: 6, build: x => Array.from({ length: 12 }, (_, c) => (c % 2 ? [-0.2, 0.6] : [-0.6, 0.2]).map((d, k) => {
+      const r = [0.1, 0.15, 0.2][(c * 2 + k) % 3], heavy = (c + k) % 2;
+      return ball(x + 3 + d, c * 0.5 - 2.75, r, r < 0.2 ? (heavy ? 300 : 30) : heavy ? 1200 : 300, heavy);
+    })).flat() },
     // 4. Links 6 Stufen à 20 cm und 5 cm hinauf auf 30 cm, Plattform 1,4 m, rechts 6 Stufen hinunter.
     //    Beide Treppen reichen 50 cm über die Mitte, der Rest daneben ist Block mit Wand.
     { name: 'Staircase', len: 3.8, build: x => [...stairs(x, 6, 0.2, 0.05, -LAP, W, false), box(x, x + 1.2, -W, -LAP, 0, 0.3),
@@ -192,7 +195,7 @@ const poleMat = new THREE.MeshLambertMaterial({ map: stripeTex });
 for (const leg of COURSE.legs) for (const [pi, part] of leg.parts.entries()) {
   const meshes = part.pole
     ? [Object.assign(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 12).rotateX(Math.PI / 2), poleMat))]
-    : part.ball ? [new THREE.Mesh(new THREE.SphereGeometry(part.ball[2], 24, 16).rotateX(Math.PI / 2).translate(part.ball[0], part.ball[1], part.ball[2]), new THREE.MeshLambertMaterial({ color: token(part.ball[3] > 100 ? '--balls-side' : '--balls-top') }))]
+    : part.ball ? [new THREE.Mesh(new THREE.SphereGeometry(part.ball[2], 24, 16).rotateX(Math.PI / 2).translate(part.ball[0], part.ball[1], part.ball[2]), new THREE.MeshLambertMaterial({ color: token(part.ball[4] ? '--balls-side' : '--balls-top') }))]
     : split(new ConvexGeometry(part.verts.map(v => new THREE.Vector3(...v)))).map(([k, g]) => new THREE.Mesh(g, matsFor(leg.name)[k === 'top' && pi % 2 ? 'top2' : k]));
   if (part.pole) meshes[0].position.set(part.pole[0], part.pole[1], part.pole[3] / 2);
   for (const mesh of meshes) {

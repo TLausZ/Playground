@@ -404,7 +404,8 @@ function importGenome(g) {
     nodes.push({ v: [...n.v], w: [...n.w], axis: n.axis, recur: n.recur, shape: n.shape ?? 0, conns,
       ...(n.hip !== undefined && { hip: n.hip }), ...(n.hv && { hv: [...n.hv] }), ...(n.sk && { sk: [...n.sk] }) });
   }
-  return total <= MAX_CONNS ? { v: [...g.v], nodes } : null;
+  if (g.kind !== undefined && !(typeof g.kind === 'string' && /^[A-Za-z]{1,20}$/.test(g.kind))) return null;
+  return total <= MAX_CONNS ? { v: [...g.v], nodes, ...(g.kind && { kind: g.kind }) } : null;
 }
 
 // Eine Kreatur in den laufenden Lauf einsetzen: auf jeder Insel anstelle der letzten Kreatur der
@@ -903,7 +904,8 @@ function nameOf(g) {
   let h = 2166136261;                               // FNV-1a über das Genom
   for (const ch of JSON.stringify(g)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   h >>>= 0;
-  return ADJECTIVES[h % ADJECTIVES.length] + ' ' + ANIMALS[Math.floor(h / ADJECTIVES.length) % ANIMALS.length];
+  // Nachkommen einer Vorlage behalten ihr Tier (g.kind, etwa «Spider»); zufällig bleibt nur das Adjektiv.
+  return ADJECTIVES[h % ADJECTIVES.length] + ' ' + (g.kind ?? ANIMALS[Math.floor(h / ADJECTIVES.length) % ANIMALS.length]);
 }
 
 let islands = Array.from({ length: ISLANDS }, () => ({ pop: randomPop(), top: null, stale: 0, mean: 0 }));

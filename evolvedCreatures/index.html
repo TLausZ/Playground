@@ -607,8 +607,9 @@ function groundAt(x, y) {
 // Der Parcours als fester Körper nach der Kreatur. So behalten Geoms und Körper der Kreatur ihre Nummern
 // (Geom 0 Boden, Geom i+1 Glied i, Körper 1 Wurzel). Er kollidiert wie der Boden nur mit den Gliedern.
 const COURSE_XML = (() => {
-  const n = v => v.map(f => +f.toFixed(4)).join(' '), assets = [], geoms = [], balls = [];
+  const n = v => v.map(f => +f.toFixed(4)).join(' '), assets = [], geoms = [], balls = [], legOf = [];
   COURSE.legs.forEach((leg, li) => leg.parts.forEach((p, pi) => {
+    if (!p.ball) legOf.push(li);
     if (p.ball) balls.push(p.ball);
     else if (p.box) {
       const [x0, x1, y0, y1, z0, z1] = p.box;
@@ -618,8 +619,9 @@ const COURSE_XML = (() => {
   }));
   // Kugeln: eigene Körper nach dem Parcours, jede nur mit zwei Schiebegelenken (x, y). Frei rollende Kugeln lägen
   // dauernd auf dem Boden auf, und diese Kontakte kosten in jedem Schritt: 12 Stück machten eine Bewertung vier- bis
-  // sechsmal so teuer, so waren es 35 % mehr. Die Dämpfung (1 · Masse) lässt sie ausrollen; schwer zu bewegen sind sie durch ihre Masse. Sie stossen an Kreatur und
-  // andere Kugeln (contype 2, conaffinity 3), nicht an Boden und Hindernisse.
+  // sechsmal so teuer, so waren es 35 % mehr. Die Dämpfung (1 · Masse) lässt sie ausrollen; schwer zu bewegen sind sie durch ihre Masse. Sie stossen an Kreatur,
+  // andere Kugeln (contype 2, conaffinity 3) und an die Hindernisse (deren conaffinity 3 deckt Bit 2 ab), aber
+  // nicht an den Boden (conaffinity 1): sonst hätte jede Kugel wieder einen dauernden Bodenkontakt.
   const slide = (axis, d) => `<joint type="slide" axis="${axis}" limited="false" armature="0" damping="${d}"/>`;
   const ballXML = balls.map(([x, y, r, rho]) => {
     const d = +(4 / 3 * Math.PI * r ** 3 * rho).toFixed(3);   // 1 · Masse
@@ -629,7 +631,10 @@ const COURSE_XML = (() => {
   // ballsFrom: ab dieser Weite der Kreatur kommen die Kugeln ins Modell (2 m vor der ersten), siehe addBalls.
   return { assets: `<asset>${assets.join('')}</asset>`, balls, ballGeom: geoms.length, ballXML,
     ballsFrom: Math.min(Infinity, ...balls.map(([x, , r]) => x - r)) - 2,
-    body: `<body name="course">${geoms.map(g => `<geom ${g} contype="0" conaffinity="1"/>`).join('')}</body>` };
+    // Ein fester Körper pro Hindernis, nicht einer für alle: MuJoCo sortiert Paare zuerst nach den Hüllen der
+    // Körper aus. Mit einem einzigen Körper von 50 m Länge prüfte jeder Schritt jedes Glied und jede Kugel gegen
+    // alle Teile des Parcours.
+    body: COURSE.legs.map((leg, li) => `<body>${geoms.filter((g, i) => legOf[i] === li).map(g => `<geom ${g} contype="0" conaffinity="3"/>`).join('')}</body>`).join('') };
 })();
 
 // Baut eine Kreatur: MJCF erzeugen, kompilieren, Starthöhe so setzen, dass nichts im Boden steckt.
@@ -982,7 +987,7 @@ try { window.history.replaceState(null, '', location.pathname + settingsQuery(S)
 
 // Zustand überlebt einen Neustart. ?reset in der URL beginnt von vorn. Ein Lauf gilt nur mit
 // den Einstellungen, mit denen er entstand; Läufe von vor den Einstellungen haben die Standardwerte.
-const STORE = 'evolvedCreatures.v23';   // stats.html liest denselben Schlüssel
+const STORE = 'evolvedCreatures.v24';   // stats.html liest denselben Schlüssel
 let startedAt = new Date().toISOString();
 try {
   if (resetRequested) localStorage.removeItem(STORE);

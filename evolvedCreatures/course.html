@@ -76,11 +76,11 @@ const COURSE = (() => {
     { name: 'Bumps', len: 4, build: x => [0, 2].map(d => prism([[x + d, 0], [x + d + 0.4, 0.1], [x + d + 1, 0.15], [x + d + 1.6, 0.1], [x + d + 2, 0]])) },
     // 2. Zwei tiefe Leisten zum Überspringen, 10 cm hoch, 1 m auseinander. Massiv, sonst kriechen kleine Kreaturen darunter durch.
     { name: 'Bars', len: 1.2, build: x => [0.1, 1.1].map(c => prism([[x + c - 0.1, 0], [x + c, 0.1], [x + c + 0.1, 0]])) },
-    // 3. Zwölf lose Kugeln als Band quer über die ganze Bahn, 2 m lang, in der Mitte der 6 m dieses Abschnitts:
-    //    sechs Spalten im Abstand von 1 m, je zwei Kugeln, im Zickzack versetzt. Radius 10, 15 oder 20 cm, leicht
-    //    (Dichte 30) oder schwer (300), jede Kombination zweimal. Aussen herum geht es nicht.
-    { name: 'Balls', len: 6, build: x => [0, 1, 2, 3, 4, 5].flatMap(c => (c % 2 ? [-0.2, 0.6] : [-0.6, 0.2]).map((d, k) =>
-      ball(x + 3 + d, c - 2.5, [0.1, 0.15, 0.2][(c * 2 + k) % 3], (c + k) % 2 ? 300 : 30))) },
+    // 3. 24 lose Kugeln als Band quer über die ganze Bahn, 2 m lang, in der Mitte der 6 m dieses Abschnitts:
+    //    zwölf Spalten im Abstand von 50 cm, je zwei Kugeln, im Zickzack versetzt. Radius 10, 15 oder 20 cm, leicht
+    //    (Dichte 30) oder schwer (300), jede Kombination viermal. Aussen herum geht es nicht.
+    { name: 'Balls', len: 6, build: x => Array.from({ length: 12 }, (_, c) => (c % 2 ? [-0.2, 0.6] : [-0.6, 0.2]).map((d, k) =>
+      ball(x + 3 + d, c * 0.5 - 2.75, [0.1, 0.15, 0.2][(c * 2 + k) % 3], (c + k) % 2 ? 300 : 30))).flat() },
     // 4. Links 6 Stufen à 20 cm und 5 cm hinauf auf 30 cm, Plattform 1,4 m, rechts 6 Stufen hinunter.
     //    Beide Treppen reichen 50 cm über die Mitte, der Rest daneben ist Block mit Wand.
     { name: 'Staircase', len: 3.8, build: x => [...stairs(x, 6, 0.2, 0.05, -LAP, W, false), box(x, x + 1.2, -W, -LAP, 0, 0.3),

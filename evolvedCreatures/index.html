@@ -548,11 +548,11 @@ const COURSE = (() => {
     { name: 'Bars', len: 1.2, build: x => [0.1, 1.1].map(c => prism([[x + c - 0.1, 0], [x + c, 0.1], [x + c + 0.1, 0]])) },
     // 3. 48 lose Kugeln als Band quer über die ganze Bahn, 4 m lang, in der Mitte der 6 m dieses Abschnitts:
     //    zwölf Spalten im Abstand von 50 cm, je vier Kugeln im Abstand von 80 cm, im Zickzack versetzt. Radius 10, 15
-    //    oder 20 cm, leicht oder schwer: 0,4 und 3,8 kg, 1,3 und 13 kg, die grossen 30 und 120 kg. Aussen herum
+    //    oder 20 cm, leicht oder schwer: 0,4 und 3,8 kg, 1,3 und 13 kg, die grossen 60 und 240 kg. Aussen herum
     //    geht es nicht.
     { name: 'Balls', len: 6, build: x => Array.from({ length: 12 }, (_, c) => [0, 1, 2, 3].map(k => {
       const r = [0.1, 0.15, 0.2][(c + k) % 3], heavy = (c + k) % 2;
-      return ball(x + 3 + (c % 2 ? -1 : -1.4) + k * 0.8, c * 0.5 - 2.75, r, r < 0.2 ? (heavy ? 900 : 90) : heavy ? 3600 : 900, heavy);
+      return ball(x + 3 + (c % 2 ? -1 : -1.4) + k * 0.8, c * 0.5 - 2.75, r, r < 0.2 ? (heavy ? 900 : 90) : heavy ? 7200 : 1800, heavy);
     })).flat() },
     // 4. Links 6 Stufen à 20 cm und 5 cm hinauf auf 30 cm, Plattform 1,4 m, rechts 6 Stufen hinunter.
     //    Beide Treppen reichen 50 cm über die Mitte, der Rest daneben ist Block mit Wand.
@@ -974,7 +974,7 @@ try { window.history.replaceState(null, '', location.pathname + settingsQuery(S)
 
 // Zustand überlebt einen Neustart. ?reset in der URL beginnt von vorn. Ein Lauf gilt nur mit
 // den Einstellungen, mit denen er entstand; Läufe von vor den Einstellungen haben die Standardwerte.
-const STORE = 'evolvedCreatures.v21';   // stats.html liest denselben Schlüssel
+const STORE = 'evolvedCreatures.v22';   // stats.html liest denselben Schlüssel
 let startedAt = new Date().toISOString();
 try {
   if (resetRequested) localStorage.removeItem(STORE);

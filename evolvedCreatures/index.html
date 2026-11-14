@@ -526,7 +526,7 @@ function limbXML(G, L, out, parent, pj = -1) {
 // index.html baut daraus die MuJoCo-Geoms und die Anzeige, course.html nur die Anzeige. Der Block steht
 // in beiden Dateien gleich.
 // Teile: { box: [x0, x1, y0, y1, z0, z1] } wird ein Quader, { pole: [x, y, r, h] } ein Zylinder,
-// { ball: [x, y, r, Dichte] } eine lose Kugel, { tilt: [x0, x1, side, h] } ein seitlich geneigter Keil, { verts } allein ein Prisma mit Profil in x-z.
+// { ball: [x, y, r, Dichte, schwer] } eine lose Kugel, { tilt: [x0, x1, side, h] } ein seitlich geneigter Keil, { verts } allein ein Prisma mit Profil in x-z.
 // Keil und Prisma sind konvexe Körper (MuJoCo-Mesh). Jedes Teil hat verts.
 const COURSE = (() => {
   const W = 3, GAP = 4, LEAD = 3;   // halbe Bahnbreite, freie Bahn zwischen Hindernissen, Anlauf und Auslauf
@@ -537,7 +537,7 @@ const COURSE = (() => {
   const stairs = (x0, n, run, rise, y0, y1, down) => Array.from({ length: n }, (_, i) =>
     box(x0 + i * run, x0 + (i + 1) * run, y0, y1, 0, (down ? n - i : i + 1) * rise));
   const tilt = (x0, x1, side, h) => ({ tilt: [x0, x1, side, h], verts: [x0, x1].flatMap(x => [[x, -W, 0], [x, W, 0], [x, side * W, h]]) });   // side +1: links hoch
-  const ball = (x, y, r, density) => ({ ball: [x, y, r, density], verts: boxVerts([x - r, x + r, y - r, y + r, 0, 2 * r]) });
+  const ball = (x, y, r, density, heavy) => ({ ball: [x, y, r, density, heavy], verts: boxVerts([x - r, x + r, y - r, y + r, 0, 2 * r]) });
   const pole = (x, y, r, h) => ({ pole: [x, y, r, h], verts: boxVerts([x - r, x + r, y - r, y + r, 0, h]) });
   const slalom = [];   // Seite je Stange: +1 links (y > 0). Falsche Seite beendet den Lauf an dieser Stange.
   // Masse in runden Zahlen: Stufen 5 cm hoch, Längen auf 10 cm. Mit LEAD und GAP ergibt das genau 50 m.
@@ -548,9 +548,12 @@ const COURSE = (() => {
     { name: 'Bars', len: 1.2, build: x => [0.1, 1.1].map(c => prism([[x + c - 0.1, 0], [x + c, 0.1], [x + c + 0.1, 0]])) },
     // 3. 24 lose Kugeln als Band quer über die ganze Bahn, 2 m lang, in der Mitte der 6 m dieses Abschnitts:
     //    zwölf Spalten im Abstand von 50 cm, je zwei Kugeln, im Zickzack versetzt. Radius 10, 15 oder 20 cm, leicht
-    //    (Dichte 30) oder schwer (300), jede Kombination viermal. Aussen herum geht es nicht.
-    { name: 'Balls', len: 6, build: x => Array.from({ length: 12 }, (_, c) => (c % 2 ? [-0.2, 0.6] : [-0.6, 0.2]).map((d, k) =>
-      ball(x + 3 + d, c * 0.5 - 2.75, [0.1, 0.15, 0.2][(c * 2 + k) % 3], (c + k) % 2 ? 300 : 30))).flat() },
+    //    (Dichte 30) oder schwer (300), jede Kombination viermal. Die grossen haben die vierzigfache und vierfache
+    //    Dichte davon: 10 und 40 kg statt 1 und 10. Aussen herum geht es nicht.
+    { name: 'Balls', len: 6, build: x => Array.from({ length: 12 }, (_, c) => (c % 2 ? [-0.2, 0.6] : [-0.6, 0.2]).map((d, k) => {
+      const r = [0.1, 0.15, 0.2][(c * 2 + k) % 3], heavy = (c + k) % 2;
+      return ball(x + 3 + d, c * 0.5 - 2.75, r, r < 0.2 ? (heavy ? 300 : 30) : heavy ? 1200 : 300, heavy);
+    })).flat() },
     // 4. Links 6 Stufen à 20 cm und 5 cm hinauf auf 30 cm, Plattform 1,4 m, rechts 6 Stufen hinunter.
     //    Beide Treppen reichen 50 cm über die Mitte, der Rest daneben ist Block mit Wand.
     { name: 'Staircase', len: 3.8, build: x => [...stairs(x, 6, 0.2, 0.05, -LAP, W, false), box(x, x + 1.2, -W, -LAP, 0, 0.3),
@@ -686,10 +689,10 @@ function build(G, tree, k) {
 function reset(c) {
   mujoco.mj_resetData(c.model, c.data);
   c.data.qpos[2] = c.z0;
+  if (S.course) c.data.qpos[0] = S.start;   // Startpunkt auf der Bahn
   c.step = 0;
   c.h.fill(0);
   c.netSum = c.rhySum = 0;
-  if (S.course) c.data.qpos[0] = S.start;   // Startpunkt auf der Bahn
 }
 
 function free(c) { c.data.delete(); c.model.delete(); }
@@ -949,7 +952,7 @@ try { window.history.replaceState(null, '', location.pathname + settingsQuery(S)
 
 // Zustand überlebt einen Neustart. ?reset in der URL beginnt von vorn. Ein Lauf gilt nur mit
 // den Einstellungen, mit denen er entstand; Läufe von vor den Einstellungen haben die Standardwerte.
-const STORE = 'evolvedCreatures.v16';   // stats.html liest denselben Schlüssel
+const STORE = 'evolvedCreatures.v17';   // stats.html liest denselben Schlüssel
 let startedAt = new Date().toISOString();
 try {
   if (resetRequested) localStorage.removeItem(STORE);
@@ -1195,8 +1198,8 @@ function spawn(info, level, index) {
     group.add(mesh);
     return mesh;
   });
-  const balls = S.course && !index ? COURSE_XML.balls.map(([, , r, rho]) => {
-    const m = new THREE.Mesh(ballGeometry, ballMats[+(rho > 100)]);
+  const balls = S.course && !index ? COURSE_XML.balls.map(([, , r, , heavy]) => {
+    const m = new THREE.Mesh(ballGeometry, ballMats[heavy]);
     m.scale.setScalar(r);
     m.castShadow = m.receiveShadow = true;
     group.add(m);
@@ -1267,7 +1270,7 @@ function drawTrack() {
     const W = COURSE.W, parts = COURSE.legs.flatMap(l => l.parts.map(p => {
       const fill = `style="fill: var(${l.name === 'Slalom' ? '--coral-side' : `--${l.name.toLowerCase()}-top`})"`;   // Lauffläche, wie von oben gesehen
       if (p.pole) return `<circle cx="${TX(p.pole[0])}" cy="${TY(p.pole[1])}" r="1.5" ${fill}/>`;
-      if (p.ball) return `<circle cx="${TX(p.ball[0])}" cy="${TY(p.ball[1])}" r="${Math.max(1.2, p.ball[2] * TK)}" style="fill: var(--balls-${p.ball[3] > 100 ? 'side' : 'top'})"/>`;
+      if (p.ball) return `<circle cx="${TX(p.ball[0])}" cy="${TY(p.ball[1])}" r="${Math.max(1.2, p.ball[2] * TK)}" style="fill: var(--balls-${p.ball[4] ? 'side' : 'top'})"/>`;
       const xs = p.verts.map(v => v[0]), ys = p.verts.map(v => v[1]), x0 = Math.min(...xs), y1 = Math.max(...ys);
       return `<rect x="${TX(x0)}" y="${TY(y1)}" width="${(Math.max(...xs) - x0) * TK}" height="${(y1 - Math.min(...ys)) * TK}" ${fill}/>`;
     }));

@@ -266,6 +266,7 @@ const SPEC = [
   { group: 'Control', key: 'net', label: 'Neural network', help: 'When on, every joint also listens to a small network that reads its own angle, its parent\'s angle, ground contact and the tilt of the body. When off, joints only follow their rhythm.', def: false },   // aus: über eine Stunde gemessen läuft die Evolution ohne Netz besser (CLAUDE.md)
   { group: 'Trial', key: 'jump', label: 'Jump', help: 'When on, creatures jump instead of walk: fitness is the greatest height of their lowest point above the floor, after settling. On the course, each metre of jump height adds 5 m to the progress.', def: false },
   { group: 'Trial', key: 'course', label: 'Course', help: 'When on, creatures run a fixed 50 m obstacle course: bumps, bars, loose balls, a staircase, tilted wedges and a slalom. Only progress towards the finish counts. Leaving the track or passing a slalom pole on the wrong side ends the run there, and so does making no progress for 10 seconds; reaching the finish adds one metre per second left. When off, creatures run on open ground in any direction.', def: true },
+  { group: 'Trial', key: 'start', label: 'Start', help: 'Where on the course the creatures start, in metres. Progress counts from there. Put them right in front of an obstacle to watch it or to train on it: 17 for the balls, 25 for the staircase, 33 for the wedges, 41 for the slalom.', def: 0, min: 0, max: 45, step: 1, unit: 'm' },
   { group: 'Trial', key: 'trial', label: 'Trial length', help: 'Seconds of movement that count for fitness, after two seconds of settling. With the course, a run lasts ten times as long.', def: 6, min: 3, max: 15, step: 1, unit: 's' },
   { group: 'Trial', key: 'upright', label: 'Tumbling scores zero', help: 'When on, a creature that flips its root limb over scores zero, so walking wins over rolling.', def: true },
 ];
@@ -688,6 +689,7 @@ function reset(c) {
   c.step = 0;
   c.h.fill(0);
   c.netSum = c.rhySum = 0;
+  if (S.course) c.data.qpos[0] = S.start;   // Startpunkt auf der Bahn
 }
 
 function free(c) { c.data.delete(); c.model.delete(); }

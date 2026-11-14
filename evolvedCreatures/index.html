@@ -618,8 +618,10 @@ const COURSE_XML = (() => {
     return `<body pos="${n([x, y, r])}">${slide('1 0 0', d)}${slide('0 1 0', d)}<geom type="sphere" size="${r}" density="${rho}" contype="2" conaffinity="3"/></body>`;
   }).join('');
   // ballGeom: so viele feste Geoms liegen zwischen den Gliedern und den Kugeln (Geom der Kugel k: limbs + 1 + ballGeom + k).
-  return { assets: `<asset>${assets.join('')}</asset>`, balls, ballGeom: geoms.length,
-    body: `<body name="course">${geoms.map(g => `<geom ${g} contype="0" conaffinity="1"/>`).join('')}</body>${ballXML}` };
+  // ballsFrom: ab dieser Weite der Kreatur kommen die Kugeln ins Modell (2 m vor der ersten), siehe addBalls.
+  return { assets: `<asset>${assets.join('')}</asset>`, balls, ballGeom: geoms.length, ballXML,
+    ballsFrom: Math.min(Infinity, ...balls.map(([x, , r]) => x - r)) - 2,
+    body: `<body name="course">${geoms.map(g => `<geom ${g} contype="0" conaffinity="1"/>`).join('')}</body>` };
 })();
 
 // Baut eine Kreatur: MJCF erzeugen, kompilieren, Starthöhe so setzen, dass nichts im Boden steckt.
@@ -631,9 +633,11 @@ const COURSE_XML = (() => {
 // ponytail: kompiliert zu grosse Kreaturen zweimal; die Ausdehnung vorab aus dem MJCF zu rechnen wäre mehr Code.
 function hatch(G, net = S.net) {
   const tree = grow(G);
-  let built = build(G, tree, 1);
-  const size = extent(built);
-  if (size > S.maxSize) { free(built); built = build(G, tree, S.maxSize / size); }
+  // Kugeln von Anfang an nur, wenn die Kreatur schon nahe bei ihnen startet (Einstellung «Start»).
+  const early = S.course && S.start >= COURSE_XML.ballsFrom - 1;
+  let built = build(G, tree, 1, false);
+  const size = extent(built), k = Math.min(1, S.maxSize / size);
+  if (k < 1 || early) { free(built); built = build(G, tree, k, early); }
   const { out, model, data } = built, joints = out.joints;
   const p = data.geom_xpos, rb = model.geom_rbound;
   let low = Infinity;
@@ -643,7 +647,8 @@ function hatch(G, net = S.net) {
   const J = joints.length;
   // x, h, u: letzte Eingänge, Neuronen und Steuersignale pro Gelenk, auch für die Anzeige.
   const c = { net, model, data, joints, nodes: out.nodes, freq: lerp(0.5, 2.5, G.v[0]), z0: 0.02 - low, step: 0, limbs,
-    x: new Float64Array(J * NI), h: new Float64Array(J * NH), u: new Float64Array(J), netSum: 0, rhySum: 0 };
+    x: new Float64Array(J * NI), h: new Float64Array(J * NH), u: new Float64Array(J), netSum: 0, rhySum: 0,
+    late: S.course && !early && COURSE_XML.balls.length > 0, plan: { G, tree, k } };   // late: Kugeln kommen erst später dazu
   reset(c);
   return c;
 }
@@ -662,7 +667,23 @@ function extent({ out, model, data }) {
   return Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
 }
 
-function build(G, tree, k) {
+// Die Kugeln kosten in jedem Schritt Rechenzeit, auch 15 m entfernt (48 Stück: etwa 85 % mehr als 12). Darum
+// beginnt eine Kreatur in einem Modell ohne Kugeln. Nähert sie sich (`ballsFrom`), übernimmt ein zweites Modell
+// mit Kugeln ihren Zustand: Lage, Geschwindigkeit, Warmstart des Lösers. Die Glieder stehen in beiden Modellen
+// vorn, ihre Nummern bleiben. Geprüft wird nur an 50er-Schritten, damit Bewertung und Anzeige am selben
+// Schritt umschalten. Die meisten Kreaturen kommen nie so weit und kosten so viel wie ohne Kugeln.
+function addBalls(c) {
+  const { model, data } = build(c.plan.G, c.plan.tree, c.plan.k, true), old = c.data, nq = c.model.nq, nv = c.model.nv;
+  data.qpos.set(old.qpos.subarray(0, nq));
+  data.qvel.set(old.qvel.subarray(0, nv));
+  data.qacc_warmstart.set(old.qacc_warmstart.subarray(0, nv));
+  data.ctrl.set(old.ctrl);
+  mujoco.mj_forward(model, data);
+  free(c);
+  Object.assign(c, { model, data, late: false });
+}
+
+function build(G, tree, k, balls) {
   const out = { joints: [], nodes: [], k }, body = limbXML(G, tree, out, null), joints = out.joints;
   const xml = `<mujoco>
   <compiler angle="radian"/>
@@ -675,7 +696,7 @@ function build(G, tree, k) {
   <worldbody>
     <geom type="plane" size="0 0 1" contype="0" conaffinity="1"/>
     ${body}
-    ${S.course ? COURSE_XML.body : ''}
+    ${S.course ? COURSE_XML.body + (balls ? COURSE_XML.ballXML : '') : ''}
   </worldbody>
   <actuator>
     ${joints.map((j, i) => `<position joint="j${i}" kp="${2 * j.force}" forcerange="${-j.force} ${j.force}"/>`).join('')}
@@ -701,6 +722,7 @@ function free(c) { c.data.delete(); c.model.delete(); }
 // den Bereich begrenzt. Eine Frequenz pro Kreatur; die Phase summiert sich entlang der Verbindungen
 // (Welle durch eine Kette). Ohne Netz (S.net aus) bleibt nur der Rhythmus.
 function advance(c, n) {
+  if (c.late && c.step % 50 === 0 && c.data.subtree_com[3] >= COURSE_XML.ballsFrom) addBalls(c);
   const d = c.data, ctrl = d.ctrl, q = d.qpos, gx = d.geom_xpos, gm = d.geom_xmat, rm = d.xmat, J = c.joints.length;
   for (; n > 0; n--, c.step++) {
     const t = (c.step - N0) * DT;
@@ -952,7 +974,7 @@ try { window.history.replaceState(null, '', location.pathname + settingsQuery(S)
 
 // Zustand überlebt einen Neustart. ?reset in der URL beginnt von vorn. Ein Lauf gilt nur mit
 // den Einstellungen, mit denen er entstand; Läufe von vor den Einstellungen haben die Standardwerte.
-const STORE = 'evolvedCreatures.v20';   // stats.html liest denselben Schlüssel
+const STORE = 'evolvedCreatures.v21';   // stats.html liest denselben Schlüssel
 let startedAt = new Date().toISOString();
 try {
   if (resetRequested) localStorage.removeItem(STORE);
@@ -1813,7 +1835,8 @@ function frame(now) {
         m[i * 9 + 6], m[i * 9 + 7], m[i * 9 + 8], p[i * 3 + 2],
         0, 0, 0, 1);
     });
-    r.balls.forEach((m, k) => { const i = r.c.limbs + 1 + COURSE_XML.ballGeom + k; m.position.set(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); });
+    // Solange das Modell noch keine Kugeln hat (late), liegen sie an ihrem Startplatz.
+    r.balls.forEach((m, k) => { const i = r.c.limbs + 1 + COURSE_XML.ballGeom + k, b = COURSE_XML.balls[k]; r.c.late ? m.position.set(b[0], b[1], b[2]) : m.position.set(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); });
     if (S.course) { r.mark.setAttribute('x', TX(r.c.data.subtree_com[3]) - 3); r.mark.setAttribute('y', TY(r.c.data.subtree_com[4]) - 3); }
   }
 

@@ -1013,6 +1013,9 @@ try { window.history.replaceState(null, '', location.pathname + settingsQuery(S)
 // den Einstellungen, mit denen er entstand; Läufe von vor den Einstellungen haben die Standardwerte.
 const STORE = 'evolvedCreatures.v24';   // stats.html liest denselben Schlüssel
 let startedAt = new Date().toISOString();
+// Stände früherer Versionen liest niemand mehr, sie belegen aber den Speicher des Ursprungs (rund 5 MB, unter
+// file:// für alle lokalen Seiten zusammen). Ist er voll, scheitert das Speichern still.
+try { for (const k of Object.keys(localStorage)) if (/^evolvedCreatures\.v\d+$/.test(k) && k !== STORE) localStorage.removeItem(k); } catch (e) { /* gesperrt */ }
 try {
   if (resetRequested) localStorage.removeItem(STORE);
   const saved = JSON.parse(localStorage.getItem(STORE));

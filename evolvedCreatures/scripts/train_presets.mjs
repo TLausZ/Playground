@@ -14,11 +14,27 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
+import os from 'node:os';
+import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.dirname(HERE), OUT = path.join(ROOT, 'presets');
+async function loadCore() {
+  const CACHE = path.join(HERE, '.cache', 'mujoco-node');   // night_run.mjs lädt MuJoCo dorthin
+  const loadMujoco = (await import(pathToFileURL(path.join(CACHE, 'mujoco.js')).href)).default;
+  const mujoco = await loadMujoco({ wasmBinary: readFileSync(path.join(CACHE, 'mujoco.wasm')) });
+  const core = '//' + readFileSync(path.join(ROOT, 'index.html'), 'utf8').split('//<core>')[1].split('//</core>')[0];
+  return new Function('mujoco', 'SETTINGS_RAW', core + '; return { evaluate, hatch, advance, free, importGenome, nameOf, N, DT };')(mujoco, { course: 0, jump: 0, hip: 1, wave: 1, maxLimbs: 16 });
+}
+// Ein Thread bewertet nur: Genom hinein, Ergebnis von evaluate zurück. Er steht vor allem anderen, weil er
+// process.argv mit dem Prozess teilt und sonst als Elternprozess oder Vorlage losliefe.
+if (!isMainThread) {
+  const A = await loadCore();
+  parentPort.on('message', g => parentPort.postMessage(A.evaluate(g)));
+  await new Promise(() => {});
+}
 const args = process.argv.slice(2);
 const flag = (name, def) => { const i = args.indexOf(name); return i < 0 ? def : args.splice(i, 2)[1]; };
-const only = flag('--only', null), key = flag('--worker', null);
+const only = flag('--only', null), key = flag('--worker', null), threads = Math.max(1, +flag('--threads', 1) || 1);
 const dur = args.find(a => /^\d+(\.\d+)?[mh]$/.test(a)) ?? '25m';
 const ms = parseFloat(dur) * (dur.endsWith('h') ? 3600000 : 60000);
 
@@ -55,10 +71,11 @@ const BODIES = {
     [[0, conn(0, 0.5, 0.5, 1, 0.5, { mirror: false })], [0, conn(1, 1, 0.55, 0.5, 0, { terminal: true })], [1, conn(2, 1, 0.5, 0.5, 0.25, { mirror: false })], [2, conn(3, 1, 0.5, 0, 0, { mirror: false })], [2, conn(3, 1, 0.5, 1, 0, { mirror: false, scale: 0 })]]),
 };
 
-// Ohne --worker: ein Prozess pro Vorlage, auf dem Mac bleibt das System wach.
+// Ohne --worker: ein Prozess pro Vorlage, auf dem Mac bleibt das System wach. Jeder Prozess bewertet mit
+// so vielen Threads, dass zusammen alle Kerne belegt sind (10 Kerne, 6 Vorlagen: je 2).
 if (key === null) {
   if (process.platform === 'darwin') spawn('caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore' });
-  const keys = only ? [only] : Object.keys(BODIES);
+  const keys = only ? [only] : Object.keys(BODIES), perKey = String(Math.max(1, Math.round(os.availableParallelism() / keys.length)));
   console.log(`${keys.join(', ')}: ${dur}, files in presets/`);
   // Knöpfe in creatures.html, als POST an localhost:8765: /restart?key=spider bricht eine Vorlage ab, löscht ihre
   // Datei und beginnt sie neu (auch eine fertige), /end?key=spider beendet sie und markiert ihren letzten Stand
@@ -74,7 +91,7 @@ if (key === null) {
   const run = k => {
     clearTimeout(idle);
     rmSync(file(k), { force: true });   // erst wenn der alte Prozess beendet ist, sonst schreibt er sie neu
-    const child = kids[k] = spawn(process.execPath, [fileURLToPath(import.meta.url), dur, '--worker', k], { stdio: 'inherit' });
+    const child = kids[k] = spawn(process.execPath, [fileURLToPath(import.meta.url), dur, '--worker', k, '--threads', perKey], { stdio: 'inherit' });
     child.on('exit', () => {
       if (child.next === 'restart') return run(k);
       if (child.next === 'end') markDone(k);
@@ -95,11 +112,21 @@ if (key === null) {
   await new Promise(() => {});   // der Elternprozess rechnet nicht selbst; er endet mit process.exit oben
 }
 
-const CACHE = path.join(HERE, '.cache', 'mujoco-node');   // night_run.mjs lädt MuJoCo dorthin
-const loadMujoco = (await import(pathToFileURL(path.join(CACHE, 'mujoco.js')).href)).default;
-const mujoco = await loadMujoco({ wasmBinary: readFileSync(path.join(CACHE, 'mujoco.wasm')) });
-const core = '//' + readFileSync(path.join(ROOT, 'index.html'), 'utf8').split('//<core>')[1].split('//</core>')[0];
-const A = new Function('mujoco', 'SETTINGS_RAW', core + '; return { evaluate, hatch, advance, free, importGenome, nameOf, N, DT };')(mujoco, { course: 0, jump: 0, hip: 1, wave: 1, maxLimbs: 16 });
+const A = await loadCore();   // für die Aufzeichnung; bewertet wird in den Threads
+const pool = Array.from({ length: threads }, () => new Worker(fileURLToPath(import.meta.url)));
+// Alle Genome einer Runde auf die Threads verteilen; wer fertig ist, bekommt das nächste.
+const scoreAll = gs => new Promise(done => {
+  const out = [];
+  let next = 0, left = gs.length;
+  const feed = w => {
+    if (next >= gs.length) return;
+    const i = next++;
+    w.once('message', r => { out[i] = { g: gs[i], ...r }; if (--left === 0) done(out); else feed(w); });
+    w.postMessage(gs[i]);
+  };
+  if (!left) done(out);
+  pool.forEach(feed);
+});
 
 const rnd = n => Math.floor(Math.random() * n), pick = a => a[rnd(a.length)];
 const clamp01 = v => Math.min(1, Math.max(0, v));
@@ -140,8 +167,8 @@ function record(g) {
 const ISLANDS = 3, POP = 20, KEEP = 5;
 const start = A.importGenome(BODIES[key]);
 if (!start) throw new Error(key + ': body is not a valid genome');
-const score = g => ({ g, ...A.evaluate(g) });
-const islands = Array.from({ length: ISLANDS }, () => [score(start), ...Array.from({ length: POP - 1 }, () => score(mutate(mutate(start))))]);
+const first = await scoreAll(Array.from({ length: ISLANDS * POP }, (_, i) => i % POP ? mutate(mutate(start)) : start));
+const islands = Array.from({ length: ISLANDS }, (_, k) => first.slice(k * POP, (k + 1) * POP));
 const t0 = Date.now(), history = [], file = path.join(OUT, key + '.js');
 let best = null, replay = null, rounds = 0, evals = ISLANDS * POP;
 mkdirSync(OUT, { recursive: true });
@@ -158,7 +185,9 @@ for (;;) {
   const done = Date.now() - t0 >= ms;
   save(done);
   if (done) break;
-  for (const isl of islands) { isl.length = KEEP; while (isl.length < POP) isl.push(score(mutate(isl[rnd(KEEP)].g))); evals += POP - KEEP; }
+  const kids = await scoreAll(islands.flatMap(isl => Array.from({ length: POP - KEEP }, () => mutate(isl[rnd(KEEP)].g))));
+  islands.forEach((isl, k) => { isl.length = KEEP; isl.push(...kids.slice(k * (POP - KEEP), (k + 1) * (POP - KEEP))); });
+  evals += kids.length;
   rounds++;
 }
 console.log(`${key}: done, ${rounds} rounds, best ${best.fit.toFixed(2)}, ${A.nameOf(best.g)}`);

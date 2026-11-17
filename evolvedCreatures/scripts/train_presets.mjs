@@ -27,7 +27,7 @@ const ms = parseFloat(dur) * (dur.endsWith('h') ? 3600000 : 60000);
 const W = [...Array(21).fill(0.5), 0.5, 0.5, 0.5];   // Netz stumm
 const node = (shape, size, o = {}) => ({ v: [...size, o.range ?? 0.5, o.amp ?? 0.6], w: [...W], axis: o.axis ?? 2, recur: o.recur ?? 1, shape,
   hip: o.hip ?? 0, hv: [0.4, 0.5, 0.25], sk: [0.5], conns: [] });
-const conn = (to, offset, yaw, pitch, phase, o = {}) => ({ to, v: [offset, yaw, pitch, o.scale ?? 0.8, phase, o.side ?? 0.5], mirror: o.mirror ?? true, terminal: false });
+const conn = (to, offset, yaw, pitch, phase, o = {}) => ({ to, v: [offset, yaw, pitch, o.scale ?? 0.8, phase, o.side ?? 0.5], mirror: o.mirror ?? true, terminal: o.terminal ?? false });
 const body = (kind, freq, nodes, links) => { for (const [from, c] of links) nodes[from].conns.push(c); return { v: [freq], nodes, kind }; };
 const BODIES = {
   quadruped: body('Quadruped', 0.4,
@@ -45,9 +45,13 @@ const BODIES = {
   centipede: body('Centipede', 0.5,
     [node(0, [0.25, 0.25, 0.1], { recur: 3, amp: 0.2 }), node(2, [0.45, 0.02, 0.02], { hip: 2 })],
     [[0, conn(1, 0.5, 0.75, 0.7, 0)], [0, conn(0, 1, 0.5, 0.5, 0.33, { mirror: false })]]),
+  // Oberkörper und Becken sind dieselbe Gliedsorte (alle vier sind vergeben): Die Wurzel ist der Oberkörper,
+  // das Becken hängt als zweites Kettenglied darunter und dreht gegen ihn. Die Beine hängen nur am Becken (terminal).
+  // Am Knöchel sitzen Vorfuss und Ferse, dieselbe Gliedsorte: Ein Glied wächst immer von seinem Ansatz weg, ein
+  // einzelner Fuss läge ganz vor dem Knöchel. Die Ferse ist 60 % so lang (Skalierung 0). Zusammen 10 Glieder.
   biped: body('Biped', 0.3,
-    [node(0, [0.1, 0.5, 0.5]), node(2, [0.25, 0.1, 0.1], { hip: 2, amp: 0.4 }), node(2, [0.25, 0.06, 0.06], { amp: 0.3 }), node(0, [0.35, 0.3, 0], { axis: 1, amp: 0.2 })],
-    [[0, conn(1, 0.5, 0.75, 0.92, 0)], [1, conn(2, 1, 0.5, 0.5, 0.25, { mirror: false })], [2, conn(3, 1, 0.25, 0.5, 0, { mirror: false })]]),
+    [node(0, [0.1, 0.5, 0.5], { recur: 2, amp: 0.3, hip: 1 }), node(2, [0.25, 0.1, 0.1], { hip: 2, amp: 0.4 }), node(2, [0.25, 0.06, 0.06], { amp: 0.3 }), node(0, [0.6, 0.6, 0], { axis: 1, amp: 0.2 })],
+    [[0, conn(0, 0.5, 0.5, 1, 0.5, { mirror: false })], [0, conn(1, 1, 0.55, 0.5, 0, { terminal: true })], [1, conn(2, 1, 0.5, 0.5, 0.25, { mirror: false })], [2, conn(3, 1, 0.5, 0, 0, { mirror: false })], [2, conn(3, 1, 0.5, 1, 0, { mirror: false, scale: 0 })]]),
 };
 
 // Ohne --worker: ein Prozess pro Vorlage, auf dem Mac bleibt das System wach.

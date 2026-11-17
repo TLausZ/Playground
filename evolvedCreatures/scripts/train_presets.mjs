@@ -37,8 +37,8 @@ const BODIES = {
     [node(2, [0.35, 0.15, 0.15], { axis: 1, recur: 5, hip: 1 })],
     [[0, conn(0, 1, 0.5, 0.5, 0.2, { mirror: false })]]),
   spider: body('Spider', 0.5,
-    [node(4, [0.35, 0.5, 0.3]), node(2, [0.5, 0.02, 0.02], { hip: 2 })],
-    [[0, conn(1, 0.9, 0.667, 0.69, 0)], [0, conn(1, 0.63, 0.722, 0.69, 0.5)], [0, conn(1, 0.37, 0.778, 0.69, 0)], [0, conn(1, 0.1, 0.833, 0.69, 0.5)]]),
+    [node(4, [0.35, 0.5, 0.3]), node(2, [0.35, 0.03, 0.03], { hip: 2 }), node(2, [0.4, 0.02, 0.02], { axis: 1, amp: 0.4 })],
+    [[0, conn(1, 0.85, 0.69, 0.6, 0)], [0, conn(1, 0.5, 0.75, 0.6, 0.5)], [0, conn(1, 0.15, 0.81, 0.6, 0)], [1, conn(2, 1, 0.5, 0.7, 0.25, { mirror: false })]]),
   grasshopper: body('Grasshopper', 0.4,
     [node(2, [0.7, 0.15, 0.15]), node(2, [0.6, 0.1, 0.1], { axis: 1 }), node(2, [0.8, 0.03, 0.03], { axis: 1, range: 0.8 }), node(2, [0.2, 0.02, 0.02], { hip: 2, amp: 0.3 })],
     [[0, conn(1, 0.2, 0.917, 0.28, 0, { side: 0 })], [1, conn(2, 1, 0.5, 1, 0.25, { mirror: false })], [0, conn(3, 0.9, 0.72, 0.78, 0.5)]]),
@@ -64,7 +64,7 @@ const CACHE = path.join(HERE, '.cache', 'mujoco-node');   // night_run.mjs lädt
 const loadMujoco = (await import(pathToFileURL(path.join(CACHE, 'mujoco.js')).href)).default;
 const mujoco = await loadMujoco({ wasmBinary: readFileSync(path.join(CACHE, 'mujoco.wasm')) });
 const core = '//' + readFileSync(path.join(ROOT, 'index.html'), 'utf8').split('//<core>')[1].split('//</core>')[0];
-const A = new Function('mujoco', 'SETTINGS_RAW', core + '; return { evaluate, hatch, advance, free, importGenome, nameOf, N, DT };')(mujoco, { course: 0, jump: 0, hip: 1, wave: 1 });
+const A = new Function('mujoco', 'SETTINGS_RAW', core + '; return { evaluate, hatch, advance, free, importGenome, nameOf, N, DT };')(mujoco, { course: 0, jump: 0, hip: 1, wave: 1, maxLimbs: 16 });
 
 const rnd = n => Math.floor(Math.random() * n), pick = a => a[rnd(a.length)];
 const clamp01 = v => Math.min(1, Math.max(0, v));

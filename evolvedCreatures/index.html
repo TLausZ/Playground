@@ -490,7 +490,7 @@ function randomGenome() {
 
 // Genotyp zu Phänotyp: Graph ab Knoten 0 in der Breite ablaufen. count zählt pro Pfad, wie oft
 // ein Knoten schon vorkam; recur begrenzt das, so entstehen Ketten aus Selbstverbindungen.
-function grow(G) {
+function grow(G, max = MAX_LIMBS) {
   const root = { n: 0, scale: 1, sign: 1, phase: 0, count: { 0: 1 }, kids: [] };
   const queue = [root];
   let limbs = 1;
@@ -501,7 +501,7 @@ function grow(G) {
       if (seen >= G.nodes[c.to].recur) continue;
       if (c.terminal && p.count[p.n] < pn.recur) continue;
       for (const s of c.mirror ? [1, -1] : [1]) {
-        if (limbs++ >= MAX_LIMBS) return root;
+        if (limbs++ >= max) return root;
         const kid = {
           n: c.to, c, scale: p.scale * lerp(0.6, 1.1, c.v[3]), sign: p.sign * s,
           phase: p.phase + c.v[4] + (s < 0 ? c.v[5] : 0),
@@ -699,8 +699,8 @@ const COURSE_XML = (() => {
 // Grössenlimit: Ist die grösste Ausdehnung über S.maxSize, wird die Kreatur mit kleinerem Massstab k neu
 // gebaut. Alle Längen in limbXML hängen linear an den Gliedgrössen, also wird sie exakt S.maxSize gross.
 // ponytail: kompiliert zu grosse Kreaturen zweimal; die Ausdehnung vorab aus dem MJCF zu rechnen wäre mehr Code.
-function hatch(G, net = S.net) {
-  const tree = grow(G);
+function hatch(G, net = S.net, max) {
+  const tree = grow(G, max);
   // Kugeln von Anfang an nur, wenn die Kreatur schon nahe bei ihnen startet (Einstellung «Start»).
   const early = S.course && S.start >= COURSE_XML.ballsFrom - 1;
   let built = build(G, tree, 1, false);
@@ -1925,7 +1925,7 @@ function place(k) {
   lineup[k] = null;
   const g = k ? PRESETS[k - 1]?.g : randomGenome();
   let c = null;
-  try { c = g && hatch(g, false); } catch (e) { /* nicht kompilierbar: Podest bleibt leer */ }
+  try { c = g && hatch(g, false, 16); } catch (e) { /* nicht kompilierbar: Podest bleibt leer */ }
   if (!c) return;
   const group = new THREE.Group();
   const meshes = c.nodes.map((node, i) => {
@@ -1952,7 +1952,9 @@ function showPick() {
 }
 const choose = k => { picked = (k + KINDS.length) % KINDS.length; showPick(); };
 // Eine Vorlage ist mit zweiter Gelenkachse und Wellenform trainiert; ohne die Schalter könnte die Evolution diese Gene nicht ändern.
-const go = () => picked === S.preset && generation === 0 ? startDlg.close() : restartWith({ ...S, preset: picked, ...(picked && { hip: true, wave: true }) });
+// Die Spinne hat 13 Glieder, darum hebt die Wahl «Max limbs» bei Bedarf auf ihre Zahl (die Bühne baut bis 16).
+const go = () => picked === S.preset && generation === 0 ? startDlg.close()
+  : restartWith({ ...S, preset: picked, ...(picked && { hip: true, wave: true, maxLimbs: Math.max(S.maxLimbs, lineup[picked]?.c.limbs ?? 0) }) });
 function openStart() {
   if (!stage) {
     const cv = $('stage'), r = new THREE.WebGLRenderer({ antialias: true, canvas: cv }), sc = new THREE.Scene();

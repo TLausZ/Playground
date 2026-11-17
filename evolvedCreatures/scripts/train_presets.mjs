@@ -9,7 +9,8 @@
 // Schreibt presets/<key>.js nach jeder Runde: ein Aufruf PRESET({...}) mit Stand, bestem Genom und dessen
 // Bewegung als Aufzeichnung (Lage und Drehung jedes Glieds, 25 Bilder pro Sekunde). creatures.html lädt diese
 // Dateien als Skript nach, das geht auch unter file://, und spielt die Aufzeichnung ohne Physik ab.
-import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -59,9 +60,39 @@ if (key === null) {
   if (process.platform === 'darwin') spawn('caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore' });
   const keys = only ? [only] : Object.keys(BODIES);
   console.log(`${keys.join(', ')}: ${dur}, files in presets/`);
-  const kids = keys.map(k => spawn(process.execPath, [fileURLToPath(import.meta.url), dur, '--worker', k], { stdio: 'inherit' }));
-  await Promise.all(kids.map(k => new Promise(r => k.on('exit', r))));
-  process.exit(0);
+  // Knöpfe in creatures.html, als POST an localhost:8765: /restart?key=spider bricht eine Vorlage ab, löscht ihre
+  // Datei und beginnt sie neu (auch eine fertige), /end?key=spider beendet sie und markiert ihren letzten Stand
+  // als fertig, /reset ist /restart für alle. Nur von file:// (Origin «null») oder localhost, damit keine fremde
+  // Seite das Training abbrechen kann. Der Prozess einer Vorlage rechnet ohne Pause und käme nie zu einem
+  // Signal-Handler, darum schreibt hier der Elternprozess «done» in die Datei, nachdem der Prozess beendet ist.
+  // Sind alle fertig, wartet das Skript noch 30 Minuten auf einen Neustart, dann endet es.
+  const kids = {}, file = k => path.join(OUT, k + '.js'), running = k => k && k.exitCode === null && k.signalCode === null;
+  let idle = 0;
+  const markDone = k => {
+    try { const d = JSON.parse(readFileSync(file(k), 'utf8').slice(7, -2)); d.done = true; writeFileSync(file(k), `PRESET(${JSON.stringify(d)})\n`); } catch (e) { /* noch keine Datei */ }
+  };
+  const run = k => {
+    clearTimeout(idle);
+    rmSync(file(k), { force: true });   // erst wenn der alte Prozess beendet ist, sonst schreibt er sie neu
+    const child = kids[k] = spawn(process.execPath, [fileURLToPath(import.meta.url), dur, '--worker', k], { stdio: 'inherit' });
+    child.on('exit', () => {
+      if (child.next === 'restart') return run(k);
+      if (child.next === 'end') markDone(k);
+      if (!Object.values(kids).some(running)) idle = setTimeout(() => process.exit(0), 30 * 60000);
+    });
+  };
+  const restart = k => { if (running(kids[k])) { kids[k].next = 'restart'; kids[k].kill(); } else run(k); };
+  http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://localhost'), k = url.searchParams.get('key'), act = url.pathname;
+    const ok = req.method === 'POST' && /^(null|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(req.headers.origin ?? '')
+      && (act === '/reset' || act === '/restart' && Object.hasOwn(BODIES, k) || act === '/end' && running(kids[k]) && !kids[k].next);
+    res.writeHead(ok ? 200 : 403, { 'Access-Control-Allow-Origin': '*' }).end();
+    if (!ok) return;
+    if (act === '/end') { kids[k].next = 'end'; kids[k].kill(); }
+    else (act === '/reset' ? keys : [k]).forEach(restart);
+  }).on('error', e => console.log('no buttons in creatures.html: ' + e.message)).listen(8765, '127.0.0.1');
+  keys.forEach(run);
+  await new Promise(() => {});   // der Elternprozess rechnet nicht selbst; er endet mit process.exit oben
 }
 
 const CACHE = path.join(HERE, '.cache', 'mujoco-node');   // night_run.mjs lädt MuJoCo dorthin

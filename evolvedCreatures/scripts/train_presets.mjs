@@ -15,20 +15,24 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
-import { Worker, isMainThread, parentPort } from 'node:worker_threads';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.dirname(HERE), OUT = path.join(ROOT, 'presets');
-async function loadCore() {
+async function loadCore(extra = {}) {
   const CACHE = path.join(HERE, '.cache', 'mujoco-node');   // night_run.mjs lädt MuJoCo dorthin
   const loadMujoco = (await import(pathToFileURL(path.join(CACHE, 'mujoco.js')).href)).default;
   const mujoco = await loadMujoco({ wasmBinary: readFileSync(path.join(CACHE, 'mujoco.wasm')) });
   const core = '//' + readFileSync(path.join(ROOT, 'index.html'), 'utf8').split('//<core>')[1].split('//</core>')[0];
-  return new Function('mujoco', 'SETTINGS_RAW', core + '; return { evaluate, hatch, advance, free, importGenome, nameOf, N, DT };')(mujoco, { course: 0, jump: 0, hip: 1, wave: 1, maxLimbs: 16 });
+  return new Function('mujoco', 'SETTINGS_RAW', core + '; return { evaluate, hatch, advance, free, importGenome, nameOf, N, DT };')(mujoco, { course: 0, jump: 0, hip: 1, wave: 1, maxLimbs: 16, ...extra });
 }
+// Der Grashüpfer trainiert auf dem Parcours mit Sprungbonus wie ein normaler Lauf: Auf freier Fläche lernen
+// alle Vorlagen nur gehen und scheitern dann am ersten Buckel. Die Aufzeichnung bleibt auf freier Fläche (8 s),
+// creatures.html zeigt keine Hindernisse. «flat» ist seine Strecke in 6 s auf freier Fläche, für die Startauswahl.
+const EVAL = { grasshopper: { course: 1, jump: 1 } };
 // Ein Thread bewertet nur: Genom hinein, Ergebnis von evaluate zurück. Er steht vor allem anderen, weil er
 // process.argv mit dem Prozess teilt und sonst als Elternprozess oder Vorlage losliefe.
 if (!isMainThread) {
-  const A = await loadCore();
+  const A = await loadCore(EVAL[workerData]);
   parentPort.on('message', g => parentPort.postMessage(A.evaluate(g)));
   await new Promise(() => {});
 }
@@ -56,8 +60,9 @@ const BODIES = {
   spider: body('Spider', 0.5,
     [node(4, [0.35, 0.5, 0.3]), node(2, [0.35, 0.03, 0.03], { hip: 2 }), node(2, [0.4, 0.02, 0.02], { axis: 1, amp: 0.4 })],
     [[0, conn(1, 0.85, 0.69, 0.6, 0)], [0, conn(1, 0.5, 0.75, 0.6, 0.5)], [0, conn(1, 0.15, 0.81, 0.6, 0)], [1, conn(2, 1, 0.5, 0.7, 0.25, { mirror: false })]]),
+  // Unterschenkel 6 cm dick: Die Gelenkkraft wächst mit dem Querschnitt, mit 3 cm war das Sprungbein das schwächste.
   grasshopper: body('Grasshopper', 0.4,
-    [node(2, [0.7, 0.15, 0.15]), node(2, [0.6, 0.1, 0.1], { axis: 1 }), node(2, [0.8, 0.03, 0.03], { axis: 1, range: 0.8 }), node(2, [0.2, 0.02, 0.02], { hip: 2, amp: 0.3 })],
+    [node(2, [0.7, 0.15, 0.15]), node(2, [0.6, 0.1, 0.1], { axis: 1 }), node(2, [0.8, 0.06, 0.06], { axis: 1, range: 0.8 }), node(2, [0.2, 0.02, 0.02], { hip: 2, amp: 0.3 })],
     [[0, conn(1, 0.2, 0.917, 0.28, 0, { side: 0 })], [1, conn(2, 1, 0.5, 1, 0.25, { mirror: false })], [0, conn(3, 0.9, 0.72, 0.78, 0.5)]]),
   centipede: body('Centipede', 0.5,
     [node(0, [0.25, 0.25, 0.1], { recur: 3, amp: 0.2 }), node(2, [0.45, 0.02, 0.02], { hip: 2 })],
@@ -113,7 +118,7 @@ if (key === null) {
 }
 
 const A = await loadCore();   // für die Aufzeichnung; bewertet wird in den Threads
-const pool = Array.from({ length: threads }, () => new Worker(fileURLToPath(import.meta.url)));
+const pool = Array.from({ length: threads }, () => new Worker(fileURLToPath(import.meta.url), { workerData: key }));
 // Alle Genome einer Runde auf die Threads verteilen; wer fertig ist, bekommt das nächste.
 const scoreAll = gs => new Promise(done => {
   const out = [];
@@ -170,17 +175,17 @@ if (!start) throw new Error(key + ': body is not a valid genome');
 const first = await scoreAll(Array.from({ length: ISLANDS * POP }, (_, i) => i % POP ? mutate(mutate(start)) : start));
 const islands = Array.from({ length: ISLANDS }, (_, k) => first.slice(k * POP, (k + 1) * POP));
 const t0 = Date.now(), history = [], file = path.join(OUT, key + '.js');
-let best = null, replay = null, rounds = 0, evals = ISLANDS * POP;
+let best = null, replay = null, flat = null, rounds = 0, evals = ISLANDS * POP;
 mkdirSync(OUT, { recursive: true });
 function save(done) {
-  const text = `PRESET(${JSON.stringify({ key, kind: start.kind, name: A.nameOf(best.g), rounds, evals, done, fit: r3(best.fit), dist: r3(best.dist), heading: r3(best.heading),
+  const text = `PRESET(${JSON.stringify({ key, kind: start.kind, name: A.nameOf(best.g), rounds, evals, done, fit: r3(best.fit), dist: r3(best.dist), heading: r3(best.heading), flat,
     foundAt: best.round, history, minutes: Math.round((Date.now() - t0) / 6000) / 10, of: ms / 60000, genome: best.g, ...replay })})\n`;
   writeFileSync(file + '.tmp', text); renameSync(file + '.tmp', file);   // nie eine halbe Datei für die Seite
 }
 for (;;) {
   for (const isl of islands) isl.sort((a, b) => b.fit - a.fit);
   const top = islands.map(i => i[0]).sort((a, b) => b.fit - a.fit)[0];
-  if (top !== best) { best = top; best.round = rounds; replay = record(best.g); }
+  if (top !== best) { best = top; best.round = rounds; replay = record(best.g); flat = EVAL[key] && r3(A.evaluate(best.g).dist); }
   history.push(Math.round(best.fit * 100) / 100);
   const done = Date.now() - t0 >= ms;
   save(done);

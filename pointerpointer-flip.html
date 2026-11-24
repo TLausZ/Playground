@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pointer Flipbook</title>
+<style>
+  :root {
+    --bg: #111214;
+    --fg: #e9e7e2;
+    --muted: #8b8e95;
+    --bar: #3a7bd5;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--fg); overflow: hidden; }
+  body { font: 13px/1.4 system-ui, sans-serif; cursor: crosshair; touch-action: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #hud {
+    position: fixed; left: 12px; bottom: 12px; padding: 6px 10px; border-radius: 6px;
+    background: rgba(0,0,0,.55); font-family: var(--mono); font-variant-numeric: tabular-nums;
+    pointer-events: none; display: flex; gap: 14px;
+  }
+  #hud span:last-child { color: var(--muted); }
+  #progress { position: fixed; left: 0; top: 0; height: 3px; width: 0; background: var(--bar); transition: width .15s linear; }
+  #marks { position: fixed; left: 0; right: 0; bottom: 0; height: 4px; display: flex; pointer-events: none; }
+  #marks i { flex: 1; background: transparent; }
+  #marks i.ok { background: rgba(58,123,213,.45); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="progress"></div>
+<div id="marks"></div>
+<div id="hud"><span id="idx">#1</span><span id="load">0 / 710</span></div>
+
+<script>
+const TOTAL = 710;
+const BASE = "https://pointerpointer.com/images/";
+const PARALLEL = 8;            // gleichzeitige Downloads
+
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+const hudIdx = document.getElementById("idx");
+const hudLoad = document.getElementById("load");
+const progress = document.getElementById("progress");
+const marks = document.getElementById("marks");
+
+const imgs = new Array(TOTAL + 1);   // 1-basiert, dekodierte Bilder im RAM
+const state = new Uint8Array(TOTAL + 1); // 0 offen, 1 lädt, 2 fertig, 3 Fehler
+let loaded = 0, current = 1, wanted = 1, dirty = true;
+
+// Ladebalken unten: ein Segment pro Bild
+const frag = document.createDocumentFragment();
+for (let i = 1; i <= TOTAL; i++) frag.appendChild(document.createElement("i"));
+marks.appendChild(frag);
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(innerWidth * dpr);
+  canvas.height = Math.round(innerHeight * dpr);
+  dirty = true;
+}
+addEventListener("resize", resize);
+resize();
+
+// Maus-X -> Bildnummer: 10 % Breite = Bild 71
+function indexFromX(x) {
+  const n = Math.ceil((x / innerWidth) * TOTAL);
+  return Math.min(TOTAL, Math.max(1, n));
+}
+function onMove(x) {
+  wanted = indexFromX(x);
+  dirty = true;
+}
+addEventListener("pointermove", e => onMove(e.clientX), { passive: true });
+addEventListener("touchmove", e => onMove(e.touches[0].clientX), { passive: true });
+
+// Nächstes noch nicht fertiges Bild nahe der Cursorposition finden
+function nextToLoad() {
+  for (let d = 0; d < TOTAL; d++) {
+    const a = wanted + d, b = wanted - d;
+    if (a <= TOTAL && state[a] === 0) return a;
+    if (b >= 1 && state[b] === 0) return b;
+  }
+  return 0;
+}
+
+function loadOne(i) {
+  state[i] = 1;
+  const img = new Image();
+  img.decoding = "async";
+  img.src = BASE + i + ".jpg";
+  return img.decode()
+    .then(() => { imgs[i] = img; state[i] = 2; marks.children[i - 1].className = "ok"; })
+    .catch(() => { state[i] = 3; })
+    .finally(() => {
+      loaded++;
+      hudLoad.textContent = loaded + " / " + TOTAL;
+      progress.style.width = (loaded / TOTAL * 100) + "%";
+      if (loaded === TOTAL) progress.style.opacity = 0;
+      if (i === wanted) dirty = true;
+    });
+}
+
+async function worker() {
+  for (;;) {
+    const i = nextToLoad();
+    if (!i) return;
+    await loadOne(i);
+  }
+}
+for (let k = 0; k < PARALLEL; k++) worker();
+
+// Bild "cover"-skaliert zeichnen, wie die Originalseite
+function draw(img) {
+  const cw = canvas.width, ch = canvas.height;
+  const s = Math.max(cw / img.naturalWidth, ch / img.naturalHeight);
+  const w = img.naturalWidth * s, h = img.naturalHeight * s;
+  ctx.drawImage(img, (cw - w) / 2, (ch - h) / 2, w, h);
+}
+
+function frame() {
+  if (dirty) {
+    dirty = false;
+    // falls Zielbild noch fehlt: nächstes geladenes Nachbarbild zeigen
+    let show = 0;
+    for (let d = 0; d < TOTAL && !show; d++) {
+      if (imgs[wanted + d]) show = wanted + d;
+      else if (imgs[wanted - d]) show = wanted - d;
+    }
+    if (show) { draw(imgs[show]); current = show; }
+    hudIdx.textContent = "#" + wanted + (show && show !== wanted ? " (zeige " + show + ")" : "");
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

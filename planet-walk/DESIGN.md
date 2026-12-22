@@ -18,7 +18,7 @@ color:
     text-muted: "rgba(226, 234, 244, 0.62)"
     accent: "#9fd8ff"            # titles, active button
   terrain:                       # fragment shader ramp, by height
-    sea-deep: [0.03, 0.14, 0.24]
+    sea-deep: [0.03, 0.14, 0.24]   # walk view: flat, deeper than 0.1 drowns
     sea-shallow: [0.12, 0.45, 0.50]
     sand: [0.66, 0.60, 0.44]
     grass: [0.22, 0.40, 0.20]
@@ -63,7 +63,8 @@ Spielers; es gibt keine Nacht.
 
 Die Ich-Ansicht ist cel-shaded: Das Licht auf Land fällt in drei Stufen
 (Schatten, halb, voll), die Geländefarben sind klare Flächen ohne Verlauf
-(Sand, Gras, Wald, Fels, Schnee), die Kanten pixelscharf, Konturen und Küste tragen eine feine, fast schwarze
+(Sand, Gras, Wald, Fels, Schnee), das Wasser zwei Flächen, Türkis zum Waten
+und Dunkelblau, wo man ertrinkt, die Kanten pixelscharf, Konturen und Küste tragen eine feine, fast schwarze
 Linie von einem Pixel, die in der Ferne im Dunst verschwindet. Die Karte von
 aussen bleibt weich schattiert wie in WFC Planet. Auf der Karte markiert ein roter Pfeil mit weissem Rand
 den Spieler und seine Blickrichtung, die einzige kräftige Farbe neben dem

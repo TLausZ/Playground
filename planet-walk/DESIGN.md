@@ -9,7 +9,7 @@ color:
   sky:                           # walk view only
     zenith: [0.30, 0.52, 0.85]   # same blue as the halo
     horizon: [0.70, 0.80, 0.90]  # also the fog colour
-  marker: [0.95, 0.20, 0.15]     # player dot on the map, white ring
+  marker: [0.95, 0.20, 0.15]     # player arrow on the map, white rim
   ui:
     bg: "rgba(10, 14, 22, 0.78)" # panel, blurred
     border: "rgba(159, 216, 255, 0.22)"
@@ -58,5 +58,6 @@ In der Ich-Ansicht wird die Bühne zum Taghimmel: Zenit im Blau des
 Atmosphärenrings, zum Horizont hin blass. Die Horizontfarbe ist zugleich der
 Dunst, in dem fernes Gelände verschwindet, darum gibt es keine harte Kante
 zwischen Land und Himmel. Die Sonne steht immer hoch über dem Spieler; es
-gibt keine Nacht. Auf der Karte markiert ein roter Punkt mit weissem Ring
-den Spieler, die einzige kräftige Farbe neben dem Planeten.
+gibt keine Nacht. Auf der Karte markiert ein roter Pfeil mit weissem Rand
+den Spieler und seine Blickrichtung, die einzige kräftige Farbe neben dem
+Planeten.

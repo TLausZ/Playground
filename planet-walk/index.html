@@ -569,6 +569,7 @@ const planetProg = compile(`
   uniform vec3 uLight;      // view space
   uniform float uRim;       // limb glow, only meaningful from outside
   uniform float uFog;       // walk view: distance haze into the horizon colour
+  uniform float uToon;      // walk view: stepped light on land, land flag in alpha
   // Daylight is two tinted sources: a faintly blue sky fill that is all a
   // shadowed slope gets, and a warm white key. Together they sum to just
   // about neutral.
@@ -604,13 +605,19 @@ const planetProg = compile(`
       // Steep ground breaks to rock whatever its height.
       float slope = 1.0 - clamp(dot(N, normalize(vUp)), 0.0, 1.0);
       col = mix(col, rock, clamp(slope * 2.4 - 0.12, 0.0, 0.75));
+      // Cel look: the sun falls in three steps, shadow, half and full.
+      // The narrow smoothsteps keep the band edges from stair-stepping.
+      float toon = 0.5 * smoothstep(0.33, 0.37, lam) + 0.5 * smoothstep(0.76, 0.80, lam);
+      lam = mix(lam, toon, uToon);
     }
     col = col * (AMB + KEY * lam);
     // A whisper of atmosphere on the limb.
     float rim = pow(1.0 - abs(N.z), 3.0);
     col += vec3(0.25, 0.45, 0.75) * rim * 0.22 * uRim;
     col = mix(col, HORIZON, 1.0 - exp(-length(vV) * uFog));
-    gl_FragColor = vec4(col, 1.0);
+    // With outlines on, alpha carries land (1) or water (0) to the outline
+    // pass, which draws the coast where the two meet.
+    gl_FragColor = vec4(col, uToon > 0.5 ? step(0.0, vH) : 1.0);
   }
 `);
 
@@ -665,12 +672,13 @@ const skyProg = compile(`
   varying vec2 vQ;
   uniform vec3 uR, uU, uF, uUp;   // camera right, up, forward, local up
   uniform vec2 uTan;              // half-fov tangents, x and y
+  uniform float uAlpha;           // 0 into the outline buffer: the sky is not land
   const vec3 HORIZON = vec3(0.70, 0.80, 0.90);
   const vec3 ZENITH = vec3(0.30, 0.52, 0.85);
   void main() {
     vec3 d = normalize(uF + vQ.x * uTan.x * uR + vQ.y * uTan.y * uU);
     float e = dot(d, uUp);
-    gl_FragColor = vec4(mix(HORIZON, ZENITH, smoothstep(0.0, 0.5, e)), 1.0);
+    gl_FragColor = vec4(mix(HORIZON, ZENITH, smoothstep(0.0, 0.5, e)), uAlpha);
   }
 `);
 
@@ -692,6 +700,75 @@ const markProg = compile(`
   void main() { gl_FragColor = vec4(uCol, 1.0); }
 `);
 const bufMark = gl.createBuffer();
+
+// Walk-view outlines: the scene is rendered into a colour and a depth
+// texture, then this pass draws a fine dark line where depth jumps (a
+// ridge in front of something further away, any hill against the sky)
+// and where land meets water.
+const outlineProg = compile(`
+  attribute vec2 aQuad;
+  varying vec2 vUV;
+  void main() {
+    vUV = aQuad * 0.5 + 0.5;
+    gl_Position = vec4(aQuad, 0.0, 1.0);
+  }
+`, `
+  precision highp float;
+  varying vec2 vUV;
+  uniform sampler2D uCol, uDepth;
+  uniform vec2 uPx;         // line width, in texture units
+  uniform vec2 uNF;         // near and far plane
+  uniform float uFog;
+  const vec3 INK = vec3(0.07, 0.09, 0.11);
+  float invDepth(vec2 uv) {
+    float z = texture2D(uDepth, uv).r * 2.0 - 1.0;
+    return (uNF.y + uNF.x - z * (uNF.y - uNF.x)) / (2.0 * uNF.x * uNF.y);
+  }
+  void main() {
+    vec4 c = texture2D(uCol, vUV);
+    vec2 dx = vec2(uPx.x, 0.0), dy = vec2(0.0, uPx.y);
+    // Inverse depth is linear across any flat surface in screen space, so
+    // its Laplacian stays near zero on slopes, however steep or grazing,
+    // and spikes only where depth jumps. Negative on the near side of the
+    // jump, which puts the line on the hill rather than behind it.
+    float w = invDepth(vUV);
+    float lap = (invDepth(vUV - dx) + invDepth(vUV + dx)
+               + invDepth(vUV - dy) + invDepth(vUV + dy) - 4.0 * w) / w;
+    float edge = smoothstep(0.03, 0.10, -lap);
+    float water = min(min(texture2D(uCol, vUV - dx).a, texture2D(uCol, vUV + dx).a),
+                      min(texture2D(uCol, vUV - dy).a, texture2D(uCol, vUV + dy).a));
+    float coast = c.a * (1.0 - water);
+    // Lines fade into the haze with the terrain, or the horizon would buzz.
+    float line = max(edge, coast) * exp(-uFog / w);
+    gl_FragColor = vec4(mix(c.rgb, INK, line * 0.85), 1.0);
+  }
+`);
+
+// The outline needs a readable depth buffer; without the extension the
+// walk view simply renders straight to the screen, unlined.
+const depthExt = gl.getExtension('WEBGL_depth_texture');
+const sceneFb = gl.createFramebuffer();
+const sceneCol = gl.createTexture();
+const sceneDepth = gl.createTexture();
+function sceneTex(tex, fmt, type) {
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, fmt, canvas.width, canvas.height, 0, fmt, type, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+function resizeScene() {
+  if (!depthExt) return;
+  sceneTex(sceneCol, gl.RGBA, gl.UNSIGNED_BYTE);
+  // 24-bit depth: at 16 bits the far ground is too coarse and the
+  // Laplacian turns to noise.
+  sceneTex(sceneDepth, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneCol, 0);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, sceneDepth, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
 
 // Planet buffers.
 const posArr = new Float32Array(nVerts * 3);
@@ -770,6 +847,7 @@ let W = 0, H = 0, dpr = 1;
 const proj = new Float32Array(16);
 const walkProj = new Float32Array(16);
 const WALK_TAN = Math.tan(0.62);          // ~70 degree vertical fov
+const WALK_NEAR = 0.0004, WALK_FAR = 3;
 function perspective(out, f, aspect, near, far) {
   out.set([
     f / aspect, 0, 0, 0,
@@ -787,7 +865,8 @@ function resize() {
   perspective(proj, 1 / Math.tan(0.30), W / H, 0.1, 10);     // ~34 degree fov
   // The near plane has to sit well inside the eye height, or the ground
   // right in front of the feet gets clipped away.
-  perspective(walkProj, 1 / WALK_TAN, W / H, 0.0004, 3);
+  perspective(walkProj, 1 / WALK_TAN, W / H, WALK_NEAR, WALK_FAR);
+  resizeScene();
 }
 window.addEventListener('resize', resize);
 
@@ -1116,21 +1195,31 @@ function frame(t) {
     const e = player.r + EYE;
     eye = [player.p[0] * e, player.p[1] * e, player.p[2] * e];
     camDist = 0;
-    // The sun stays high over the player wherever they walk, so there is
-    // always daylight; a fixed sun would put half the planet in night.
-    const up = player.p;
-    light = mulRot(norm([up[0] * 1.2 + SUN[0], up[1] * 1.2 + SUN[1], up[2] * 1.2 + SUN[2]]));
+    // The sun travels with the player at a fixed 40 degrees above the
+    // horizon, so there is always daylight; a fixed sun would put half the
+    // planet in night. Not higher: the terrain is gentle, and a sun from
+    // straight above lights every slope alike and flattens the cel steps.
+    // Its compass bearing comes from SUN, projected onto the local ground.
+    const up = player.p, k = dot3(SUN, up);
+    let tan = [SUN[0] - k * up[0], SUN[1] - k * up[1], SUN[2] - k * up[2]];
+    if (Math.hypot(tan[0], tan[1], tan[2]) < 1e-3) tan = player.f.slice();   // sun's own pole
+    norm(tan);
+    const se = Math.sin(0.70), ce = Math.cos(0.70);
+    light = mulRot([up[0] * se + tan[0] * ce, up[1] * se + tan[1] * ce, up[2] * se + tan[2] * ce]);
   } else {
     updateRot();
     light = SUN;
   }
 
+  const outline = mode === 'walk' && !!depthExt;
+  if (outline) gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFb);
   gl.clearColor(0.016, 0.023, 0.043, 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.disable(gl.DEPTH_TEST);
 
   if (mode === 'walk') {
     gl.useProgram(skyProg);
+    gl.uniform1f(gl.getUniformLocation(skyProg, 'uAlpha'), outline ? 0 : 1);
     bind(skyProg, 'aQuad', bufQuad, 2);
     gl.uniform3fv(gl.getUniformLocation(skyProg, 'uR'), cam.R);
     gl.uniform3fv(gl.getUniformLocation(skyProg, 'uU'), cam.U);
@@ -1170,9 +1259,30 @@ function frame(t) {
   gl.uniform3fv(pu('uLight'), light);
   gl.uniform1f(pu('uRim'), mode === 'walk' ? 0 : 1);
   gl.uniform1f(pu('uFog'), mode === 'walk' ? 2.5 : 0);
+  gl.uniform1f(pu('uToon'), outline ? 1 : 0);
   gl.uniform1f(pu('uT'), t * 0.001);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufIdx);
   gl.drawElements(gl.TRIANGLES, mesh.tris.length, gl.UNSIGNED_SHORT, 0);
+
+  if (outline) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(outlineProg);
+    bind(outlineProg, 'aQuad', bufQuad, 2);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, sceneCol);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, sceneDepth);
+    gl.activeTexture(gl.TEXTURE0);
+    const ou = (n) => gl.getUniformLocation(outlineProg, n);
+    gl.uniform1i(ou('uCol'), 0);
+    gl.uniform1i(ou('uDepth'), 1);
+    // One CSS pixel wide, whatever the screen density.
+    gl.uniform2f(ou('uPx'), dpr / canvas.width, dpr / canvas.height);
+    gl.uniform2f(ou('uNF'), WALK_NEAR, WALK_FAR);
+    gl.uniform1f(ou('uFog'), 2.5);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
 
   if (mode === 'map') {
     // The player, always drawn on top so the arrow never hides in a valley:

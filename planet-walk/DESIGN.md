@@ -10,6 +10,7 @@ color:
     zenith: [0.30, 0.52, 0.85]   # same blue as the halo
     horizon: [0.70, 0.80, 0.90]  # also the fog colour
   marker: [0.95, 0.20, 0.15]     # player arrow on the map, white rim
+  ink: [0.07, 0.09, 0.11]        # walk view outlines, 85% over the colour
   ui:
     bg: "rgba(10, 14, 22, 0.78)" # panel, blurred
     border: "rgba(159, 216, 255, 0.22)"
@@ -57,7 +58,12 @@ dauerhaft, weil er der Weg ins Spiel ist.
 In der Ich-Ansicht wird die Bühne zum Taghimmel: Zenit im Blau des
 Atmosphärenrings, zum Horizont hin blass. Die Horizontfarbe ist zugleich der
 Dunst, in dem fernes Gelände verschwindet, darum gibt es keine harte Kante
-zwischen Land und Himmel. Die Sonne steht immer hoch über dem Spieler; es
-gibt keine Nacht. Auf der Karte markiert ein roter Pfeil mit weissem Rand
+zwischen Land und Himmel. Die Sonne steht immer 40° über dem Horizont des
+Spielers; es gibt keine Nacht.
+
+Die Ich-Ansicht ist cel-shaded: Das Licht auf Land fällt in drei Stufen
+(Schatten, halb, voll), Konturen und Küste tragen eine feine, fast schwarze
+Linie von einem Pixel, die in der Ferne im Dunst verschwindet. Die Karte von
+aussen bleibt weich schattiert wie in WFC Planet. Auf der Karte markiert ein roter Pfeil mit weissem Rand
 den Spieler und seine Blickrichtung, die einzige kräftige Farbe neben dem
 Planeten.

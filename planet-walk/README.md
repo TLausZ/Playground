@@ -53,6 +53,11 @@ footstep a short burst through a filter chosen by the ground.
 Space jumps; deep water only drowns you when you land, so a good jump
 clears a narrow channel.
 
+Grass and flowers grow round the player: tufts of two crossed upright quads
+with a small pixel texture, drawn by the code itself, whose gaps are cut
+out. They are rebuilt as you walk, shrink away at the rim of their circle,
+and sway in the wind.
+
 The walk view is cel-shaded. Light on land falls in three steps, the terrain
 colours are flat areas with hard, pixel-sharp borders, and a
 second pass draws a fine dark line wherever the depth jumps or land meets

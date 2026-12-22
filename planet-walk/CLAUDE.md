@@ -1,0 +1,33 @@
+# CLAUDE.md: Planet Walk
+
+Ein kleines Spiel für zwei Jungs (8 und 10 Jahre) auf dem Planeten aus `planetWebGL`. Zuerst wird der Planet gebaut wie dort, dann setzt «Land» den Spieler auf festen Boden, und man läuft in der Ich-Ansicht herum. Wasser ist tödlich. M zeigt den Planeten von aussen mit Spielerpunkt. Münzen sammeln kommt später.
+
+## Struktur
+
+Ein einziges File: `index.html`. Rohes WebGL 1, keine Dependencies, kein Build. Zum Testen den Python-HTTP-Server aus dem Repo-Root nehmen. Der Planet-Teil (Solver, Höhen, Mesh) ist eine Kopie aus `planetWebGL`, die dortige `CLAUDE.md` erklärt ihn. Das Original bleibt unverändert.
+
+## Wie es funktioniert
+
+- **Mesh**: `MESH_FREQ = 80` statt 48, weil man das Gelände aus nächster Nähe sieht. 64'002 Vertices, das Maximum für Uint16-Indizes. Höher geht nur mit `OES_element_index_uint`.
+- **Spieler**: `player.p` ist die Richtung vom Planetenmittelpunkt (Einheitsvektor), `player.f` die Blickrichtung tangential dazu. Oben ist immer `p`. Nach jedem Schritt werden `p` normalisiert und `f` wieder tangential gemacht, sonst kippt die Kamera mit der Zeit.
+- **Boden**: `groundAt(d)` sucht den nächsten Vertex (Brute Force über alle 64k, unter 0.1 ms) und schneidet einen Strahl vom Mittelpunkt mit den Dreiecken um diesen Vertex. So stehen die Füsse genau auf der gezeichneten Fläche. Die interpolierte Höhe `h` unter den Füssen ist dieselbe, die der Shader zum Einfärben nimmt: `h < 0` ist Wasser, also ertrunken. Die Küste im Bild und die tödliche Linie fallen damit zusammen.
+- **Land**: Überspringt den Morph (`shownH.set(targetH)`), weil der Boden fertig sein muss, bevor jemand darauf steht. Spawn auf einem zufälligen Vertex mit `h > 0.04`. Das darf `Math.random` sein, es berührt die Geometrie nicht.
+- **Kamera**: Der Planet-Shader zieht das Auge (`uEye`) auf der GPU ab statt in einer Matrix auf der CPU. Das Auge sitzt 0.004 über dem Boden, bei Planetenradius 1. Die Orbit-Ansicht nutzt denselben Shader mit `uEye = 0` und `uDist`. Walk hat eine eigene Projektion mit Near 0.0004, sonst wird der Boden vor den Füssen weggeschnitten.
+- **Licht**: `uLight` kommt in View-Koordinaten. Im Orbit ist das die feste Lichtrichtung aus `planetWebGL`, also sieht der Planet aus wie dort. Im Walk steht die Sonne immer hoch über dem Spieler (`up * 1.2 + SUN`). Eine feste Sonne gäbe auf der halben Welt Nacht.
+- **Himmel und Dunst**: Vollbild-Quad, das pro Pixel den Blickstrahl rekonstruiert und nach Höhe über dem lokalen Horizont einfärbt. Der Planet-Shader mischt nach Distanz in die Horizontfarbe (`uFog`). Rim-Glow ist im Walk aus (`uRim`), er ist nur von aussen sinnvoll.
+- **Steuerung**: Tasten über `e.code`, damit sie auf QWERTZ gleich liegen. Trackpad: Zwei-Finger-Swipe kommt als `wheel` und schaut ohne Klick herum. Ein Klick holt Pointer Lock, dann schaut die normale Fingerbewegung (`movementX/Y`), Esc gibt den Zeiger zurück. Beides behalten: Kinder finden den Swipe ohne Erklärung, Pointer Lock fühlt sich an wie Minecraft.
+- **Modi**: `build` (Planet bauen, Panel sichtbar), `walk` (Ich-Ansicht, Panel weg), `map` (Orbit mit Spielerpunkt, Panel sichtbar, Planet zum Spieler gedreht, kein Auto-Spin). «New» geht immer zurück zu `build`.
+
+## Regeln
+
+- Single-File-Charakter beibehalten: kein Build, keine Dependencies, kein Splitting ohne Auftrag.
+- README und UI englisch, Codekommentare englisch, ganze Sätze, das Warum statt das Was.
+- `DESIGN.md` vor visueller Arbeit lesen; Himmel, Dunst und Spielerpunkt stehen dort.
+- Ein Seed, ein Planet: nichts einbauen, das unseeded `Math.random` in die Geometrie mischt. Spawn-Ort und Blickrichtung dürfen zufällig sein.
+- Boden und Ertrinken immer über `groundAt` auf dem gezeichneten Mesh, nie über eine eigene Höhenformel. Sonst schwebt der Spieler oder ertrinkt an Land.
+- UI-Text minimal. Die Tastenliste steht hinter dem «?»-Knopf.
+- `preserveDrawingBuffer: true` bleibt an, `preview.webp` wird per `toDataURL` aus dem Canvas gezogen.
+
+## Im Browser testen
+
+`walk(dt)` ist synchron und lässt sich mit `keys.add('KeyW')` aus der Konsole treiben, ohne echte Tastendrücke. `spawn()` prüft per `console.assert`, dass `groundAt` über einem Vertex genau diesen Vertex trifft.

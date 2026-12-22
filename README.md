@@ -151,6 +151,21 @@ or try the live versions: **<https://tlausz.github.io/Playground/>**
 </tr>
 <tr>
 <td colspan="2" valign="top">
+  <a href="planet-walk/">
+    <img src="planet-walk/preview.webp" alt="Planet Walk">
+  </a>
+  <h3><a href="planet-walk/">Planet Walk</a></h3>
+  <p>
+    A first-person walk on the wave function collapse planet: grow the
+    world, land on it and explore on foot. Water drowns you, M shows where
+    you are.<br>
+    readme: <a href="planet-walk/README.md">/planet-walk/README.md</a><br>
+    live: <a href="https://tlausz.github.io/Playground/planet-walk/">/planet-walk/</a>
+  </p>
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
   <a href="block-cloud/">
     <img src="block-cloud/preview.webp" alt="Block-Cloud">
   </a>

@@ -1,0 +1,39 @@
+# Planet Walk
+
+[`index.html`](index.html), a small first-person game on a planet grown from
+a wave function collapse. Open it in a browser; no dependencies, nothing to
+build.
+
+Grow the planet as in [WFC Planet](../planetWebGL/): **Grow**, **Auto**,
+**Finish**, **New**. Then press **Land**, and the player is dropped on a
+random spot of dry ground. Walk with W/S or the up and down arrows, turn
+with A/D or the left and right arrows, look around with a two-finger swipe on
+the trackpad, or click once and move the pointer like a mouse (Esc gives the
+pointer back). Water is deadly: step into the sea and you drown, then start
+again somewhere else on land. **M** switches to the outside view, with a red
+dot where the player stands.
+
+The planet is a sphere, so walking straight ahead long enough takes you once
+round the world and back to where you started.
+
+## How it works
+
+The planet generator is the one from WFC Planet, with the render mesh at the
+finest resolution a 16-bit index buffer allows (64k vertices), because the
+ground is now seen from a few steps away.
+
+The player is a direction from the planet's centre plus a heading tangent to
+the surface; up is always away from the centre. Each step moves along the
+heading, renormalises, and casts a ray from the centre through the rendered
+triangles to find the ground. The feet sit on exactly the surface that is
+drawn, and the interpolated terrain height under them decides whether that
+surface is water.
+
+The walk view uses the same planet shader with the eye subtracted on the GPU,
+a full-screen sky that shades each pixel by its height above the local
+horizon, and distance haze in the horizon colour. The sun follows the player
+so it is always day.
+
+## Origin
+
+Made with two boys, 8 and 10, who saw WFC Planet and wanted to walk on it.

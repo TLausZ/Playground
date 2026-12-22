@@ -12,8 +12,10 @@ the trackpad, or click once and move the pointer like a mouse (Esc gives the
 pointer back). Shift runs. Shallow turquoise water can be waded
 through, with the view just above the surface; dark blue water is deep, and
 stepping into it drowns you, then you start again somewhere else on land.
-Wading along the shelves gets you to some of the other islands. **M** switches to the outside view, with a red
-arrow where the player stands, pointing the way they face.
+Wading is slower than walking, and wading along the shelves gets you to some
+of the other islands. **M** switches to the outside view, with a red
+arrow where the player stands, pointing the way they face; the map shows the
+shallow and the deep water, so you can plan a route to another island.
 
 The planet is a sphere, so walking straight ahead long enough takes you once
 round the world and back to where you started.

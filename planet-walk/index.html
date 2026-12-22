@@ -582,6 +582,7 @@ const planetProg = compile(`
   uniform float uRim;       // limb glow, only meaningful from outside
   uniform float uFog;       // walk view: distance haze into the horizon colour
   uniform float uToon;      // walk view: stepped light on land, land flag in alpha
+  uniform float uZones;     // map view: shallow and deep water as two flat colours
   // Daylight is two tinted sources: a faintly blue sky fill that is all a
   // shadowed slope gets, and a warm white key. Together they sum to just
   // about neutral.
@@ -613,8 +614,9 @@ const planetProg = compile(`
                   * sin(vDirM.z * 8.0 - vDirM.x * 6.0 + uT * 0.09);
       vec3 shallow = vec3(0.12, 0.45, 0.50);
       vec3 deep = vec3(0.03, 0.14, 0.24);
-      // Cel view: two flat waters, turquoise to wade, dark blue to drown.
-      depth = mix(depth, edge(${DEEP.toFixed(3)}, -vH), uToon);
+      // Cel view and map: two flat waters, turquoise to wade, dark blue to
+      // drown, so the map shows which islands can be reached on foot.
+      depth = mix(depth, edge(${DEEP.toFixed(3)}, -vH), max(uToon, uZones));
       col = mix(shallow, deep, depth) * (1.0 + swirl * 0.06);
       float spec = pow(max(0.0, dot(reflect(-L, N), normalize(vV))), 60.0);
       col += KEY * spec * 0.25;
@@ -982,12 +984,13 @@ const WALK_SPEED = 0.04;     // radius units per second, about 2.5 minutes round
 const RUN = 2.2;             // speed factor with Shift held
 const TURN_SPEED = 1.8;      // radians per second on the keys
 const EYE_WADE = 0.0018;     // eye height while wading, just above the water
+const WADE_SPEED = 0.55;     // speed factor in shallow water
 const SUN = [-0.42, 0.55, 0.72];
 const JUMP_V = 0.045;        // take-off speed, radius units per second
 const GRAVITY = 0.15;        // peak about 0.007 above the ground, 0.6 s in the air
 // r is the ground radius under the feet, alt the radius of the feet
 // themselves; they differ only in the air.
-const player = { p: [0, 1, 0], f: [0, 0, -1], look: 0, r: 1, alt: 1, vy: 0, eye: EYE, dead: 0 };
+const player = { p: [0, 1, 0], f: [0, 0, -1], look: 0, r: 1, alt: 1, vy: 0, eye: EYE, h: 1, dead: 0 };
 let mode = 'build';          // build: grow the planet, walk: first person, map: outside view
 
 const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]); v[0] /= l; v[1] /= l; v[2] /= l; return v; };
@@ -1060,6 +1063,7 @@ function spawn() {
   player.r = player.alt = groundAt(player.p)[0];
   player.vy = 0;
   player.eye = EYE;
+  player.h = 1;
   // Self-check: straight above a vertex the ground is that vertex.
   console.assert(Math.abs(player.r - Math.hypot(posArr[v * 3], posArr[v * 3 + 1], posArr[v * 3 + 2])) < 1e-5,
     'groundAt misses the mesh');
@@ -1133,7 +1137,10 @@ function walk(dt) {
   const m = (held('KeyW', 'ArrowUp') ? 1 : 0) - (held('KeyS', 'ArrowDown') ? 1 : 0);
   if (m) {
     const run = held('ShiftLeft', 'ShiftRight') ? RUN : 1;
-    const p = player.p, f = player.f, step = m * WALK_SPEED * run * dt;
+    // Wading is slower, but only with the feet in the water: a jump over
+    // the shallows flies at full speed.
+    const wade = player.h < 0 && player.alt <= player.r + 1e-9 ? WADE_SPEED : 1;
+    const p = player.p, f = player.f, step = m * WALK_SPEED * run * wade * dt;
     for (let i = 0; i < 3; i++) p[i] += f[i] * step;
     norm(p);
     // Keep the heading tangent to the sphere at the new spot.
@@ -1157,6 +1164,7 @@ function walk(dt) {
     if (h < -DEEP) { player.dead = 1.6; ui.drown.style.display = 'flex'; }
   }
   player.r = r;
+  player.h = h;
   // In the water the eye sinks to just above the surface, eased so the
   // view glides down at the shore instead of dropping in one frame.
   const eyeTarget = h < 0 ? EYE_WADE : EYE;
@@ -1327,6 +1335,7 @@ function frame(t) {
   gl.uniform1f(pu('uRim'), mode === 'walk' ? 0 : 1);
   gl.uniform1f(pu('uFog'), mode === 'walk' ? 2.5 : 0);
   gl.uniform1f(pu('uToon'), outline ? 1 : 0);
+  gl.uniform1f(pu('uZones'), mode === 'map' ? 1 : 0);
   gl.uniform1f(pu('uT'), t * 0.001);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufIdx);
   gl.drawElements(gl.TRIANGLES, mesh.tris.length, gl.UNSIGNED_SHORT, 0);

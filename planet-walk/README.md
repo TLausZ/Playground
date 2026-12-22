@@ -31,8 +31,14 @@ surface is water.
 
 The walk view uses the same planet shader with the eye subtracted on the GPU,
 a full-screen sky that shades each pixel by its height above the local
-horizon, and distance haze in the horizon colour. The sun follows the player
-so it is always day.
+horizon, and distance haze in the horizon colour. The sun travels with the
+player at 40 degrees above the horizon, so it is always day.
+
+The walk view is cel-shaded. Light on land falls in three steps, and a
+second pass draws a fine dark line wherever the depth jumps or land meets
+water. It finds the jumps with the Laplacian of inverse depth, which is zero
+across any flat surface on screen, so slopes stay clean however steep they
+are and only real contours get a line.
 
 ## Origin
 

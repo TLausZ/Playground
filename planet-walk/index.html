@@ -57,6 +57,20 @@
     border: 1px solid var(--ui-border); color: var(--ui-text); font-size: 13px; line-height: 1.7;
     -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
   #keys b { color: var(--ui-accent); font-weight: 600; display: inline-block; min-width: 92px; }
+  #timer { position: fixed; z-index: 11; top: 44px; left: 16px; display: none;
+    padding: 6px 12px; border-radius: 14px; background: var(--ui-bg);
+    border: 1px solid var(--ui-border); color: var(--ui-text);
+    font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums;
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  #timer span { color: rgba(226, 234, 244, 0.62); font-weight: 400; font-size: 13px; }
+  body.walk #timer, body.map #timer { display: block; }
+  /* On the map the panel holds the top left. */
+  body.map #timer { top: 16px; left: 50%; transform: translateX(-50%); }
+  #summit { position: fixed; inset: 0; z-index: 12; display: none; pointer-events: none;
+    flex-direction: column; align-items: center; justify-content: center;
+    color: #fff; font-size: 44px; font-weight: 700; letter-spacing: 0.04em;
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45); }
+  #summit div { font-size: 22px; font-weight: 600; margin-top: 6px; }
   #drown { position: fixed; inset: 0; z-index: 12; display: none; pointer-events: none;
     align-items: center; justify-content: center;
     background: rgba(18, 70, 130, 0.62); color: #fff;
@@ -102,6 +116,8 @@
   <div><b>M</b>map</div>
 </div>
 <div id="drown">You drowned!</div>
+<div id="timer"></div>
+<div id="summit"></div>
 <script>
 'use strict';
 
@@ -749,7 +765,11 @@ const markProg = compile(`
 `, `
   precision mediump float;
   uniform vec3 uCol;
-  void main() { gl_FragColor = vec4(uCol, 1.0); }
+  uniform float uRound;     // 1 for points: cut them round
+  void main() {
+    if (uRound > 0.5 && length(gl_PointCoord - 0.5) > 0.5) discard;
+    gl_FragColor = vec4(uCol, 1.0);
+  }
 `);
 const bufMark = gl.createBuffer();
 const bufTrail = gl.createBuffer();
@@ -931,6 +951,35 @@ const outlineProg = compile(`
   }
 `);
 
+// The summit flag: flat-coloured triangles, drawn in both views. Lit by
+// the same fill and key as the terrain and hazed like it, so it sits in the
+// scene; alpha 1, so the outline pass draws its contour.
+const flagProg = compile(`
+  attribute vec3 aPos;
+  uniform mat3 uRot;
+  uniform mat4 uProj;
+  uniform float uDist;
+  uniform vec3 uEye;
+  varying vec3 vV;
+  void main() {
+    vec3 p = uRot * (aPos - uEye);
+    p.z -= uDist;
+    vV = -p;
+    gl_Position = uProj * vec4(p, 1.0);
+  }
+`, `
+  precision mediump float;
+  varying vec3 vV;
+  uniform vec3 uCol, uAmb, uKey, uHorizon;
+  uniform float uFog;
+  void main() {
+    vec3 col = uCol * (uAmb + uKey * 0.7);
+    col = mix(col, uHorizon, 1.0 - exp(-length(vV) * uFog));
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+const bufFlag = gl.createBuffer();
+
 // The outline needs a readable depth buffer; without the extension the
 // walk view simply renders straight to the screen, unlined.
 const depthExt = gl.getExtension('WEBGL_depth_texture');
@@ -1101,6 +1150,8 @@ function finishAll() {
 
 function newPlanet(newSeed) {
   setMode('build');
+  game.flag = null;
+  if (ui.summit) ui.summit.style.display = 'none';
   trailN = 0;
   trailDirty = true;
   resetSolver(newSeed);
@@ -1240,6 +1291,7 @@ function land() {
   bakeTriDirs();
   spawn();
   morningAt(player.p);
+  placeFlag();
   setMode('walk');
 }
 
@@ -1332,6 +1384,7 @@ function walk(dt) {
     if (stride > STRIDE) { stride = 0; play(surfaceAt(h)); }
   }
   trailAdd();
+  checkSummit(performance.now());
   player.r = r;
   player.h = h;
   // In the water the eye sinks to just above the surface, eased so the
@@ -1540,6 +1593,87 @@ function scanSea() {
   seaNear = 1 - sstep(0, 0.06, Math.acos(Math.min(1, best)));
 }
 
+/* ------------------------------------------------------------------
+ * The game: a flag on the planet's highest point and a timer from the
+ * landing. Reaching the flag stops the clock; the best time is kept per
+ * planet seed in the browser.
+ * ------------------------------------------------------------------ */
+const FLAG_H = 0.014;        // pole height, taller than the eye so it shows over hills
+const FLAG_REACH = 0.006;    // radians from the flag that count as arrived
+const game = { flag: null, flagR: 1, start: 0, done: 0, best: 0, summitUntil: 0 };
+const bestKey = () => 'planet-walk-best-' + seed;
+function placeFlag() {
+  let top = 0;
+  for (let v = 1; v < nVerts; v++) if (shownH[v] > shownH[top]) top = v;
+  game.flag = [dirArr[top * 3], dirArr[top * 3 + 1], dirArr[top * 3 + 2]];
+  game.flagR = Math.hypot(posArr[top * 3], posArr[top * 3 + 1], posArr[top * 3 + 2]);
+  game.start = performance.now();
+  game.done = 0;
+  game.summitUntil = 0;
+  // localStorage can refuse, for example in a private window; then there
+  // is simply no best time.
+  try { game.best = +localStorage.getItem(bestKey()) || 0; } catch (e) { game.best = 0; }
+}
+const clock = (ms) => { const sec = Math.floor(ms / 1000); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
+function checkSummit(now) {
+  if (!game.flag || game.done || player.dead > 0) return;
+  if (dot3(player.p, game.flag) < Math.cos(FLAG_REACH)) return;
+  game.done = now - game.start;
+  const record = !game.best || game.done < game.best;
+  if (record) {
+    game.best = game.done;
+    try { localStorage.setItem(bestKey(), String(Math.round(game.done))); } catch (e) { /* no storage, no record */ }
+  }
+  ui.summit.innerHTML = 'Summit! ' + clock(game.done) + (record ? '<div>new best time</div>' : '<div>best ' + clock(game.best) + '</div>');
+  ui.summit.style.display = 'flex';
+  game.summitUntil = now + 4000;
+  chime();
+}
+function updateTimer(now) {
+  if (!game.flag) return;
+  const run = game.done || now - game.start;
+  ui.timer.innerHTML = clock(run) + (game.best ? ' <span>best ' + clock(game.best) + '</span>' : '');
+  if (game.summitUntil && now > game.summitUntil) { ui.summit.style.display = 'none'; game.summitUntil = 0; }
+}
+// Pole as two crossed thin quads, cloth as a strip of six columns that
+// ripple more towards the free end. Rebuilt every frame, a few dozen
+// vertices.
+function flagGeometry(tSec) {
+  const up = game.flag, r = game.flagR;
+  const t1 = norm(cross3(up, Math.abs(up[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), t2 = cross3(up, t1);
+  const at = (a, b, c) => [up[0] * (r + a) + t1[0] * b + t2[0] * c, up[1] * (r + a) + t1[1] * b + t2[1] * c, up[2] * (r + a) + t1[2] * b + t2[2] * c];
+  const pole = [], cloth = [], pw = 0.00025;
+  for (const [b, c] of [[pw, 0], [0, pw]]) {
+    const p0 = at(0, -b, -c), p1 = at(0, b, c), p2 = at(FLAG_H, b, c), p3 = at(FLAG_H, -b, -c);
+    pole.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3);
+  }
+  const W = 0.006, Hc = 0.004, cols = 6;
+  const col = (i) => { const x = i / cols; return [x * W, Math.sin(tSec * 3 - x * 5) * 0.0007 * x]; };
+  for (let i = 0; i < cols; i++) {
+    const [b0, c0] = col(i), [b1, c1] = col(i + 1);
+    const a = at(FLAG_H, b0, c0), b = at(FLAG_H, b1, c1), c = at(FLAG_H - Hc, b1, c1), d = at(FLAG_H - Hc, b0, c0);
+    cloth.push(...a, ...b, ...c, ...a, ...c, ...d);
+  }
+  return { pole: new Float32Array(pole), cloth: new Float32Array(cloth) };
+}
+// A short rising arpeggio for the summit.
+function chime() {
+  if (!audio || muted) return;
+  const ctx = audio.ctx, t = ctx.currentTime;
+  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.value = f;
+    const s0 = t + i * 0.13;
+    g.gain.setValueAtTime(0, s0);
+    g.gain.linearRampToValueAtTime(0.35, s0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, s0 + (i === 3 ? 0.9 : 0.3));
+    o.connect(g).connect(audio.master);
+    o.start(s0);
+    o.stop(s0 + 1);
+  });
+}
+
 /* The compass strip: half the horizon across the full width, a tick every
  * 15 degrees, a label every 45. North is the planet's pole, the axis the
  * sky turns round. */
@@ -1571,6 +1705,27 @@ function drawCompass() {
     if (major) {
       cctx.fillStyle = d === 0 ? '#9fd8ff' : 'rgba(226, 234, 244, 0.94)';
       cctx.fillText(POINTS8[d / 45], x, 15);
+    }
+  }
+  if (game.flag) {
+    // Bearing to the flag: its direction projected onto the local ground.
+    // Behind the player it sticks to the edge it is nearer to, so the
+    // marker always says which way to turn.
+    const p = player.p, F = game.flag, k = dot3(F, p);
+    const d = [F[0] - k * p[0], F[1] - k * p[1], F[2] - k * p[2]];
+    const kn = p[1], n = [-kn * p[0], 1 - kn * p[1], -kn * p[2]];
+    if (Math.hypot(n[0], n[1], n[2]) > 1e-4 && Math.hypot(d[0], d[1], d[2]) > 1e-6) {
+      norm(n);
+      const e = cross3(n, p);
+      const bearing = Math.atan2(dot3(d, e), dot3(d, n)) * 180 / Math.PI;
+      const rel = ((bearing - head + 540) % 360) - 180;
+      const x = Math.max(8, Math.min(w - 14, w / 2 + rel * pxPerDeg));
+      cctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      cctx.fillRect(Math.round(x), 6, 1.5, 19);
+      cctx.fillStyle = '#e8392f';
+      cctx.beginPath();
+      cctx.moveTo(x + 1.5, 6); cctx.lineTo(x + 11, 10); cctx.lineTo(x + 1.5, 14);
+      cctx.fill();
     }
   }
   // The fixed mark for where the player looks.
@@ -1609,6 +1764,8 @@ function arrowAt(s) {
 }
 
 ui.drown = document.getElementById('drown');
+ui.timer = document.getElementById('timer');
+ui.summit = document.getElementById('summit');
 ui.keys = document.getElementById('keys');
 document.getElementById('bLand').addEventListener('click', land);
 const soundBtn = document.getElementById('sound');
@@ -1671,6 +1828,7 @@ function frame(t) {
   if (mode === 'build' && !dragging && t > idleAt) yaw += spin;
   if (auto && t - lastAuto > 240 && settled < nCells) { lastAuto = t; growChunk(); }
   if (mode === 'walk') walk(dt);
+  updateTimer(performance.now());
   skyAngle += dt * Math.PI * 2 / DAY_LENGTH;
   const sun = sunDir();
 
@@ -1822,6 +1980,27 @@ function frame(t) {
     }
   }
 
+  if (game.flag && mode !== 'build') {
+    const geo = flagGeometry(t * 0.001);
+    gl.useProgram(flagProg);
+    const fp = (n) => gl.getUniformLocation(flagProg, n);
+    gl.uniformMatrix3fv(fp('uRot'), false, rot);
+    gl.uniformMatrix4fv(fp('uProj'), false, mode === 'walk' ? walkProj : proj);
+    gl.uniform1f(fp('uDist'), camDist);
+    gl.uniform3fv(fp('uEye'), eye);
+    gl.uniform3fv(fp('uAmb'), amb);
+    gl.uniform3fv(fp('uKey'), key);
+    gl.uniform3fv(fp('uHorizon'), sky ? sky.horizon : SKY.horizon.day);
+    gl.uniform1f(fp('uFog'), mode === 'walk' ? 2.5 : 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufFlag);
+    for (const [arr, c] of [[geo.pole, [0.92, 0.92, 0.90]], [geo.cloth, [0.91, 0.22, 0.18]]]) {
+      gl.bufferData(gl.ARRAY_BUFFER, arr, gl.DYNAMIC_DRAW);
+      bind(flagProg, 'aPos', bufFlag, 3);
+      gl.uniform3fv(fp('uCol'), c);
+      gl.drawArrays(gl.TRIANGLES, 0, arr.length / 3);
+    }
+  }
+
   if (outline) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.disable(gl.DEPTH_TEST);
@@ -1842,12 +2021,33 @@ function frame(t) {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
+  if (mode === 'map' && game.flag) {
+    // The flag as a red dot with a white ring; the real flag is a few
+    // pixels tall from out here. Depth-tested like the trail.
+    const r = game.flagR + FLAG_H;
+    gl.useProgram(markProg);
+    gl.uniformMatrix3fv(gl.getUniformLocation(markProg, 'uRot'), false, rot);
+    gl.uniformMatrix4fv(gl.getUniformLocation(markProg, 'uProj'), false, proj);
+    gl.uniform1f(gl.getUniformLocation(markProg, 'uDist'), dist);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufMark);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(game.flag.map((c) => c * r)), gl.DYNAMIC_DRAW);
+    bind(markProg, 'aP', bufMark, 3);
+    gl.uniform1f(gl.getUniformLocation(markProg, 'uRound'), 1);
+    gl.uniform1f(gl.getUniformLocation(markProg, 'uSize'), 12 * dpr);
+    gl.uniform3f(gl.getUniformLocation(markProg, 'uCol'), 1, 1, 1);
+    gl.drawArrays(gl.POINTS, 0, 1);
+    gl.uniform1f(gl.getUniformLocation(markProg, 'uSize'), 8 * dpr);
+    gl.uniform3f(gl.getUniformLocation(markProg, 'uCol'), 0.91, 0.22, 0.18);
+    gl.drawArrays(gl.POINTS, 0, 1);
+  }
+
   if (mode === 'map' && trailN) {
     // The trail, with the depth test on so the far side hides it.
     gl.useProgram(markProg);
     gl.uniformMatrix3fv(gl.getUniformLocation(markProg, 'uRot'), false, rot);
     gl.uniformMatrix4fv(gl.getUniformLocation(markProg, 'uProj'), false, proj);
     gl.uniform1f(gl.getUniformLocation(markProg, 'uDist'), dist);
+    gl.uniform1f(gl.getUniformLocation(markProg, 'uRound'), 1);
     gl.uniform1f(gl.getUniformLocation(markProg, 'uSize'), 3 * dpr);
     gl.uniform3f(gl.getUniformLocation(markProg, 'uCol'), 1.0, 0.84, 0.25);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufTrail);
@@ -1865,6 +2065,7 @@ function frame(t) {
     gl.uniformMatrix4fv(gl.getUniformLocation(markProg, 'uProj'), false, proj);
     gl.uniform1f(gl.getUniformLocation(markProg, 'uDist'), dist);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufMark);
+    gl.uniform1f(gl.getUniformLocation(markProg, 'uRound'), 0);
     gl.bufferData(gl.ARRAY_BUFFER, arrowAt(0.05), gl.DYNAMIC_DRAW);
     bind(markProg, 'aP', bufMark, 3);
     gl.uniform3f(gl.getUniformLocation(markProg, 'uCol'), 1, 1, 1);

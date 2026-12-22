@@ -74,6 +74,13 @@ Horizont, dann Dämmerung und eine dunkelblaue Nacht mit Sternen. Das Gelände
 bleibt nachts im schwachen bläulichen Mondlicht lesbar, Spielen soll auch
 nachts gehen.
 
+Die Gipfelflagge ist rot (0.91, 0.22, 0.18) an einem weissen Mast, flach
+gefärbt und vom Licht der Tageszeit getroffen. Im Kompass steht sie als
+kleines rotes Fähnchen, auf der Karte als roter Punkt mit weissem Ring. Der
+Timer ist eine Pille im Panel-Stil oben links, auf der Karte oben in der
+Mitte, die Bestzeit kleiner und gedämpft daneben. «Summit!» erscheint gross
+und weiss mit weichem Schatten über dem Bild, ohne Fläche dahinter.
+
 Gras und Blumen sind Pixelkunst, 16 × 16 Pixel pro Kachel, ungefiltert:
 Gras in drei hellen Grüntönen (rgb 70/125/60, 95/150/75, 52/100/48), im
 Waldgürtel dunkler (40/90/48, 58/110/60, 30/70/38), etwas heller als der

@@ -80,6 +80,7 @@
   <div><b>W / &uarr;</b>walk</div>
   <div><b>S / &darr;</b>back</div>
   <div><b>A D / &larr; &rarr;</b>turn</div>
+  <div><b>shift</b>run</div>
   <div><b>space</b>jump</div>
   <div><b>two fingers</b>look around</div>
   <div><b>click</b>look with the trackpad, Esc to stop</div>
@@ -543,6 +544,12 @@ function compile(vsSrc, fsSrc) {
   return p;
 }
 
+// Water shallower than this can be waded through, deeper water drowns.
+// The shader paints the same line as the edge between turquoise and dark
+// blue, so what looks deep is exactly what is deadly. At 0.1 a planet's
+// islands mostly join up along their shelves, but not all of them.
+const DEEP = 0.1;
+
 const planetProg = compile(`
   attribute vec3 aPos;      // displaced position, model space
   attribute vec3 aNrm;
@@ -606,6 +613,8 @@ const planetProg = compile(`
                   * sin(vDirM.z * 8.0 - vDirM.x * 6.0 + uT * 0.09);
       vec3 shallow = vec3(0.12, 0.45, 0.50);
       vec3 deep = vec3(0.03, 0.14, 0.24);
+      // Cel view: two flat waters, turquoise to wade, dark blue to drown.
+      depth = mix(depth, edge(${DEEP.toFixed(3)}, -vH), uToon);
       col = mix(shallow, deep, depth) * (1.0 + swirl * 0.06);
       float spec = pow(max(0.0, dot(reflect(-L, N), normalize(vV))), 60.0);
       col += KEY * spec * 0.25;
@@ -632,9 +641,11 @@ const planetProg = compile(`
     float rim = pow(1.0 - abs(N.z), 3.0);
     col += vec3(0.25, 0.45, 0.75) * rim * 0.22 * uRim;
     col = mix(col, HORIZON, 1.0 - exp(-length(vV) * uFog));
-    // With outlines on, alpha carries land (1) or water (0) to the outline
-    // pass, which draws the coast where the two meet.
-    gl_FragColor = vec4(col, uToon > 0.5 ? step(0.0, vH) : 1.0);
+    // With outlines on, alpha carries land (1), shallow water (0.5) or deep
+    // water (0) to the outline pass, which draws a line where they meet:
+    // the coast and the edge of the deep.
+    float zone = vH >= 0.0 ? 1.0 : vH > -${DEEP.toFixed(3)} ? 0.5 : 0.0;
+    gl_FragColor = vec4(col, uToon > 0.5 ? zone : 1.0);
   }
 `);
 
@@ -754,7 +765,7 @@ const outlineProg = compile(`
     float edge = smoothstep(0.03, 0.10, -lap);
     float water = min(min(texture2D(uCol, vUV - dx).a, texture2D(uCol, vUV + dx).a),
                       min(texture2D(uCol, vUV - dy).a, texture2D(uCol, vUV + dy).a));
-    float coast = c.a * (1.0 - water);
+    float coast = step(0.25, c.a - water);
     // Lines fade into the haze with the terrain, or the horizon would buzz.
     float line = max(edge, coast) * exp(-uFog / w);
     gl_FragColor = vec4(mix(c.rgb, INK, line * 0.85), 1.0);
@@ -968,13 +979,15 @@ document.getElementById('bNew').addEventListener('click', () => newPlanet((Math.
  * ------------------------------------------------------------------ */
 const EYE = 0.008;           // eye height above the ground, planet radius 1
 const WALK_SPEED = 0.04;     // radius units per second, about 2.5 minutes round the equator
+const RUN = 2.2;             // speed factor with Shift held
 const TURN_SPEED = 1.8;      // radians per second on the keys
+const EYE_WADE = 0.0018;     // eye height while wading, just above the water
 const SUN = [-0.42, 0.55, 0.72];
 const JUMP_V = 0.045;        // take-off speed, radius units per second
 const GRAVITY = 0.15;        // peak about 0.007 above the ground, 0.6 s in the air
 // r is the ground radius under the feet, alt the radius of the feet
 // themselves; they differ only in the air.
-const player = { p: [0, 1, 0], f: [0, 0, -1], look: 0, r: 1, alt: 1, vy: 0, dead: 0 };
+const player = { p: [0, 1, 0], f: [0, 0, -1], look: 0, r: 1, alt: 1, vy: 0, eye: EYE, dead: 0 };
 let mode = 'build';          // build: grow the planet, walk: first person, map: outside view
 
 const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]); v[0] /= l; v[1] /= l; v[2] /= l; return v; };
@@ -1046,6 +1059,7 @@ function spawn() {
   player.dead = 0;
   player.r = player.alt = groundAt(player.p)[0];
   player.vy = 0;
+  player.eye = EYE;
   // Self-check: straight above a vertex the ground is that vertex.
   console.assert(Math.abs(player.r - Math.hypot(posArr[v * 3], posArr[v * 3 + 1], posArr[v * 3 + 2])) < 1e-5,
     'groundAt misses the mesh');
@@ -1118,7 +1132,8 @@ function walk(dt) {
   if (t) turn(t * TURN_SPEED * dt);
   const m = (held('KeyW', 'ArrowUp') ? 1 : 0) - (held('KeyS', 'ArrowDown') ? 1 : 0);
   if (m) {
-    const p = player.p, f = player.f, step = m * WALK_SPEED * dt;
+    const run = held('ShiftLeft', 'ShiftRight') ? RUN : 1;
+    const p = player.p, f = player.f, step = m * WALK_SPEED * run * dt;
     for (let i = 0; i < 3; i++) p[i] += f[i] * step;
     norm(p);
     // Keep the heading tangent to the sphere at the new spot.
@@ -1137,10 +1152,15 @@ function walk(dt) {
   if (player.alt <= r || (grounded && player.vy <= 0 && player.alt - r < 0.003)) {
     player.alt = r;
     player.vy = 0;
-    // Water only drowns on touchdown, so a jump can clear a narrow channel.
-    if (h < 0) { player.dead = 1.6; ui.drown.style.display = 'flex'; }
+    // Deep water only drowns on touchdown, so a jump can clear a narrow
+    // channel.
+    if (h < -DEEP) { player.dead = 1.6; ui.drown.style.display = 'flex'; }
   }
   player.r = r;
+  // In the water the eye sinks to just above the surface, eased so the
+  // view glides down at the shore instead of dropping in one frame.
+  const eyeTarget = h < 0 ? EYE_WADE : EYE;
+  player.eye += (eyeTarget - player.eye) * Math.min(1, dt * 6);
 }
 
 // First-person camera: forward and up tilted by the look angle, written as
@@ -1239,7 +1259,7 @@ function frame(t) {
   let eye = ZERO, light, camDist = dist;
   if (mode === 'walk') {
     updateWalkRot();
-    const e = player.alt + EYE;
+    const e = player.alt + player.eye;
     eye = [player.p[0] * e, player.p[1] * e, player.p[2] * e];
     camDist = 0;
     // The sun travels with the player at a fixed 40 degrees above the

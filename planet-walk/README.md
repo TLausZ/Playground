@@ -9,8 +9,10 @@ Grow the planet as in [WFC Planet](../planetWebGL/): **Grow**, **Auto**,
 random spot of dry ground. Walk with W/S or the up and down arrows, turn
 with A/D or the left and right arrows, look around with a two-finger swipe on
 the trackpad, or click once and move the pointer like a mouse (Esc gives the
-pointer back). Water is deadly: step into the sea and you drown, then start
-again somewhere else on land. **M** switches to the outside view, with a red
+pointer back). Shift runs. Shallow turquoise water can be waded
+through, with the view just above the surface; dark blue water is deep, and
+stepping into it drowns you, then you start again somewhere else on land.
+Wading along the shelves gets you to some of the other islands. **M** switches to the outside view, with a red
 arrow where the player stands, pointing the way they face.
 
 The planet is a sphere, so walking straight ahead long enough takes you once
@@ -34,8 +36,8 @@ a full-screen sky that shades each pixel by its height above the local
 horizon, and distance haze in the horizon colour. The sun travels with the
 player at 40 degrees above the horizon, so it is always day.
 
-Space jumps; water only drowns you when you land, so a good jump clears a
-narrow channel.
+Space jumps; deep water only drowns you when you land, so a good jump
+clears a narrow channel.
 
 The walk view is cel-shaded. Light on land falls in three steps, the terrain
 colours are flat areas with hard, pixel-sharp borders, and a

@@ -43,10 +43,15 @@
     background: rgba(159,216,255,0.24); color: var(--ui-text);
     border: 1px solid var(--ui-accent); font-size: 13px; letter-spacing: 0.04em; }
   #bLand:hover { background: rgba(159,216,255,0.34); }
-  #help { position: fixed; z-index: 11; top: 16px; right: 16px; width: 34px; height: 34px;
-    border-radius: 50%; cursor: pointer; display: none;
+  #help, #sound { position: fixed; z-index: 11; top: 16px; right: 16px; width: 34px; height: 34px;
+    border-radius: 50%; cursor: pointer; display: none; padding: 0;
     background: var(--ui-bg); color: var(--ui-accent); border: 1px solid var(--ui-border);
     font-size: 16px; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  #sound { right: 58px; }
+  #sound svg { width: 16px; height: 16px; display: block; margin: auto; }
+  #sound .slash { display: none; }
+  #sound.off .slash { display: inline; }
+  #sound.off .waves { display: none; }
   #keys { position: fixed; z-index: 11; top: 58px; right: 16px; display: none;
     padding: 12px 16px; border-radius: 14px; background: var(--ui-bg);
     border: 1px solid var(--ui-border); color: var(--ui-text); font-size: 13px; line-height: 1.7;
@@ -56,8 +61,16 @@
     align-items: center; justify-content: center;
     background: rgba(18, 70, 130, 0.62); color: #fff;
     font-size: 44px; font-weight: 700; letter-spacing: 0.04em; }
+  /* The compass: a strip across the whole top of the walk view. */
+  #compass { position: fixed; z-index: 10; top: 0; left: 0; width: 100%; height: 30px;
+    display: none; pointer-events: none; background: var(--ui-bg);
+    border-bottom: 1px solid var(--ui-border);
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
   body.walk #panel { display: none; }
-  body.walk #help, body.map #help { display: block; }
+  body.walk #help, body.map #help, body.walk #sound, body.map #sound { display: block; }
+  body.walk #compass { display: block; }
+  body.walk #help, body.walk #sound { top: 44px; }
+  body.walk #keys { top: 86px; }
 </style>
 </head>
 <body>
@@ -75,6 +88,8 @@
   <div id="status"></div>
   <div id="hint">drag to turn &middot; wheel to zoom</div>
 </div>
+<canvas id="compass"></canvas>
+<button id="sound" aria-label="sound on or off"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="currentColor" stroke="none"/><path class="waves" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.5 6.5 0 0 1 0 9"/><path class="slash" d="M10.5 5.5l4 5M14.5 5.5l-4 5"/></svg></button>
 <button id="help">?</button>
 <div id="keys">
   <div><b>W / &uarr;</b>walk</div>
@@ -583,12 +598,11 @@ const planetProg = compile(`
   uniform float uFog;       // walk view: distance haze into the horizon colour
   uniform float uToon;      // walk view: stepped light on land, land flag in alpha
   uniform float uZones;     // map view: shallow and deep water as two flat colours
-  // Daylight is two tinted sources: a faintly blue sky fill that is all a
-  // shadowed slope gets, and a warm white key. Together they sum to just
-  // about neutral.
-  const vec3 HORIZON = vec3(0.70, 0.80, 0.90);
-  const vec3 AMB = vec3(0.30, 0.36, 0.47);
-  const vec3 KEY = vec3(0.98, 0.92, 0.80);
+  // Light is two tinted sources: a sky fill that is all a shadowed slope
+  // gets, and a key from the sun or, at night, the moon. In daylight the
+  // fill is faintly blue and the key warm white, together about neutral;
+  // the walk view shifts both, and the haze colour, with the time of day.
+  uniform vec3 uAmb, uKey, uHorizon;
   // A hard edge at m, antialiased over exactly one pixel whatever the
   // distance: up close a big triangle spreads a small change over many
   // pixels, and any fixed window shows there as a soft blur.
@@ -619,7 +633,7 @@ const planetProg = compile(`
       depth = mix(depth, edge(${DEEP.toFixed(3)}, -vH), max(uToon, uZones));
       col = mix(shallow, deep, depth) * (1.0 + swirl * 0.06);
       float spec = pow(max(0.0, dot(reflect(-L, N), normalize(vV))), 60.0);
-      col += KEY * spec * 0.25;
+      col += uKey * spec * 0.25;
     } else {
       vec3 sand = vec3(0.66, 0.60, 0.44);
       vec3 grass = vec3(0.22, 0.40, 0.20);
@@ -638,11 +652,11 @@ const planetProg = compile(`
       float toon = 0.5 * edge(0.35, lam) + 0.5 * edge(0.78, lam);
       lam = mix(lam, toon, uToon);
     }
-    col = col * (AMB + KEY * lam);
+    col = col * (uAmb + uKey * lam);
     // A whisper of atmosphere on the limb.
     float rim = pow(1.0 - abs(N.z), 3.0);
     col += vec3(0.25, 0.45, 0.75) * rim * 0.22 * uRim;
-    col = mix(col, HORIZON, 1.0 - exp(-length(vV) * uFog));
+    col = mix(col, uHorizon, 1.0 - exp(-length(vV) * uFog));
     // With outlines on, alpha carries land (1), shallow water (0.5) or deep
     // water (0) to the outline pass, which draws a line where they meet:
     // the coast and the edge of the deep.
@@ -703,12 +717,18 @@ const skyProg = compile(`
   uniform vec3 uR, uU, uF, uUp;   // camera right, up, forward, local up
   uniform vec2 uTan;              // half-fov tangents, x and y
   uniform float uAlpha;           // 0 into the outline buffer: the sky is not land
-  const vec3 HORIZON = vec3(0.70, 0.80, 0.90);
-  const vec3 ZENITH = vec3(0.30, 0.52, 0.85);
+  uniform vec3 uHorizon, uZenith; // shift with the time of day
+  uniform vec3 uSun;              // sun direction, model space
+  uniform vec3 uGlow;             // halo round the sun, orange when it is low
   void main() {
     vec3 d = normalize(uF + vQ.x * uTan.x * uR + vQ.y * uTan.y * uU);
     float e = dot(d, uUp);
-    gl_FragColor = vec4(mix(HORIZON, ZENITH, smoothstep(0.0, 0.5, e)), uAlpha);
+    vec3 col = mix(uHorizon, uZenith, smoothstep(0.0, 0.5, e));
+    float c = dot(d, uSun);
+    col += uGlow * pow(max(c, 0.0), 10.0) * 0.45;
+    // The disc itself; below the horizon the ground covers it.
+    col = mix(col, vec3(1.0, 0.95, 0.82), smoothstep(0.9990, 0.9994, c));
+    gl_FragColor = vec4(col, uAlpha);
   }
 `);
 
@@ -719,10 +739,12 @@ const markProg = compile(`
   uniform mat3 uRot;
   uniform mat4 uProj;
   uniform float uDist;
+  uniform float uSize;      // for the trail, drawn as points
   void main() {
     vec3 p = uRot * aP;
     p.z -= uDist;
     gl_Position = uProj * vec4(p, 1.0);
+    gl_PointSize = uSize;
   }
 `, `
   precision mediump float;
@@ -730,6 +752,43 @@ const markProg = compile(`
   void main() { gl_FragColor = vec4(uCol, 1.0); }
 `);
 const bufMark = gl.createBuffer();
+const bufTrail = gl.createBuffer();
+
+// Walk-view stars: points on the sky sphere, turning with the sun about
+// the poles, so they rise and set like the sun does and only show at night.
+const nightStarProg = compile(`
+  attribute vec4 aStar;     // direction, brightness
+  uniform mat3 uRot;        // view rotation times the sky's turn
+  uniform mat4 uProj;
+  uniform float uPx;
+  varying float vB;
+  void main() {
+    vB = aStar.w;
+    gl_Position = uProj * vec4(uRot * aStar.xyz, 1.0);
+    gl_PointSize = uPx * (1.0 + aStar.w * 1.5);
+  }
+`, `
+  precision mediump float;
+  uniform float uNight;
+  varying float vB;
+  void main() {
+    float a = smoothstep(0.5, 0.15, length(gl_PointCoord - 0.5)) * (0.3 + vB * 0.7) * uNight;
+    gl_FragColor = vec4(vec3(0.85, 0.89, 1.0) * a, 0.0);
+  }
+`);
+const N_NIGHT_STARS = 1400;
+const bufNightStar = gl.createBuffer();
+{
+  const a = new Float32Array(N_NIGHT_STARS * 4);
+  const srng = mulberry32(7654321);
+  for (let i = 0; i < N_NIGHT_STARS; i++) {
+    // Uniform on the sphere: z uniform in [-1, 1], angle uniform.
+    const z = srng() * 2 - 1, t = srng() * Math.PI * 2, r = Math.sqrt(1 - z * z);
+    a.set([r * Math.cos(t), z, r * Math.sin(t), Math.pow(srng(), 3)], i * 4);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufNightStar);
+  gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW);
+}
 
 // Walk-view outlines: the scene is rendered into a colour and a depth
 // texture, then this pass draws a fine dark line where depth jumps (a
@@ -944,6 +1003,8 @@ function finishAll() {
 
 function newPlanet(newSeed) {
   setMode('build');
+  trailN = 0;
+  trailDirty = true;
   resetSolver(newSeed);
   bakeNoise();
   computeTargets();
@@ -1072,12 +1133,14 @@ function spawn() {
 
 function land() {
   document.activeElement.blur();
+  initAudio();
   if (settled < nCells) finishAll();
   // Skip the morph: the ground has to be final before anyone stands on it.
   shownH.set(targetH);
   rebuildGeometry();
   geoDirty = false;
   spawn();
+  morningAt(player.p);
   setMode('walk');
 }
 
@@ -1105,6 +1168,7 @@ function lookBy(a) { player.look = Math.max(-1.3, Math.min(1.3, player.look + a)
 const keys = new Set();
 let jumpQueued = false;
 window.addEventListener('keydown', (e) => {
+  initAudio();
   if (e.code === 'KeyM' && !e.repeat) {
     if (mode === 'walk') setMode('map');
     else if (mode === 'map') setMode('walk');
@@ -1150,7 +1214,7 @@ function walk(dt) {
   }
   const [r, h] = groundAt(player.p);
   const grounded = player.alt <= player.r + 1e-9;
-  if (grounded && (jumpQueued || held('Space'))) player.vy = JUMP_V;
+  if (grounded && (jumpQueued || held('Space'))) { player.vy = JUMP_V; play('jump'); }
   jumpQueued = false;
   player.alt += player.vy * dt;
   player.vy -= GRAVITY * dt;
@@ -1161,14 +1225,197 @@ function walk(dt) {
     player.vy = 0;
     // Deep water only drowns on touchdown, so a jump can clear a narrow
     // channel.
-    if (h < -DEEP) { player.dead = 1.6; ui.drown.style.display = 'flex'; }
+    if (h < -DEEP) { player.dead = 1.6; ui.drown.style.display = 'flex'; play('drown'); }
+    else if (!grounded) { play(surfaceAt(h), 1.5); stride = 0; }   // landing
   }
+  if (m && grounded) {
+    stride += Math.abs(m) * WALK_SPEED * dt * (held('ShiftLeft', 'ShiftRight') ? RUN : 1) * (h < 0 ? WADE_SPEED : 1);
+    if (stride > STRIDE) { stride = 0; play(surfaceAt(h)); }
+  }
+  trailAdd();
   player.r = r;
   player.h = h;
   // In the water the eye sinks to just above the surface, eased so the
   // view glides down at the shore instead of dropping in one frame.
   const eyeTarget = h < 0 ? EYE_WADE : EYE;
   player.eye += (eyeTarget - player.eye) * Math.min(1, dt * 6);
+}
+
+/* ------------------------------------------------------------------
+ * Day and night. The sun stands fixed in space and the sky turns round
+ * the poles once every DAY_LENGTH seconds, so the time of day depends on
+ * where the player stands: walking east, the evening comes sooner. At
+ * the equator the sun is above the horizon for half the turn; counting
+ * the dusk until it is 18 degrees down (elevation sin -0.31) the light
+ * lasts 3 minutes and the night 2.
+ * ------------------------------------------------------------------ */
+const DAY_LENGTH = 300;
+const NIGHT_E = -0.31;       // sun elevation (as a sine) where the night begins
+let skyAngle = 0;
+const sunDir = () => [Math.cos(skyAngle), 0, Math.sin(skyAngle)];
+
+// Start in the morning wherever the player lands: noon at a spot is when
+// skyAngle equals its longitude, so set the sun 60 degrees short of that.
+function morningAt(p) { skyAngle = Math.atan2(p[2], p[0]) - Math.PI / 3; }
+
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const SKY = {
+  horizon: { night: [0.04, 0.06, 0.12], dusk: [0.86, 0.58, 0.40], day: [0.70, 0.80, 0.90] },
+  zenith: { night: [0.01, 0.015, 0.05], dusk: [0.18, 0.24, 0.45], day: [0.30, 0.52, 0.85] },
+};
+const AMB_DAY = [0.30, 0.36, 0.47], AMB_NIGHT = [0.07, 0.09, 0.16];
+const KEY_DAY = [0.98, 0.92, 0.80], KEY_DUSK = [0.95, 0.55, 0.30], KEY_MOON = [0.22, 0.27, 0.42];
+
+// Everything the walk view needs from the sun's elevation e at the player.
+function daylight(e) {
+  const toDusk = sstep(NIGHT_E, -0.02, e), toDay = sstep(-0.02, 0.25, e);
+  const sky = (k) => mix3(mix3(SKY[k].night, SKY[k].dusk, toDusk), SKY[k].day, toDay);
+  const sunF = sstep(-0.05, 0.12, e);
+  const moonF = 1 - sstep(NIGHT_E, -0.12, e);
+  const sunKey = mix3(KEY_DUSK, KEY_DAY, sstep(0, 0.4, e));
+  return {
+    horizon: sky('horizon'),
+    zenith: sky('zenith'),
+    amb: mix3(AMB_NIGHT, AMB_DAY, sstep(NIGHT_E, 0.15, e)),
+    // Sun and moon never shine together: the key swaps from one to the
+    // other while both are close to zero, so the swap is not visible.
+    key: [0, 1, 2].map((i) => sunKey[i] * sunF + KEY_MOON[i] * moonF),
+    moon: e < -0.08,
+    glow: mix3([1.0, 0.50, 0.20], [1.0, 0.92, 0.75], sstep(0, 0.3, e)).map((c) => c * sstep(-0.15, 0.0, e)),
+    stars: 1 - sstep(-0.25, -0.05, e),
+  };
+}
+
+/* The trail: a point every few steps, drawn on the map as dots. */
+const TRAIL_MAX = 100000;    // ponytail: about 40 minutes of walking, then it stops growing; a ring buffer if that is too short
+const trail = new Float32Array(TRAIL_MAX * 3);
+let trailN = 0, trailDirty = false, trailLast = [0, 0, 0];
+function trailAdd() {
+  if (trailN >= TRAIL_MAX || (trailN && dot3(trailLast, player.p) > Math.cos(0.0025))) return;
+  const r = player.r + 0.003;
+  trail.set([player.p[0] * r, player.p[1] * r, player.p[2] * r], trailN * 3);
+  trailN++;
+  trailLast = player.p.slice();
+  trailDirty = true;
+}
+
+/* ------------------------------------------------------------------
+ * Sound, made in the browser from one buffer of noise: every footstep is
+ * a short burst through a filter whose shape depends on the ground, the
+ * sea is the same noise looped through a low-pass, louder near water.
+ * Browsers only allow sound after a key or a click, so it starts there.
+ * ------------------------------------------------------------------ */
+let audio = null, muted = false;
+function initAudio() {
+  if (audio) { if (audio.ctx.state === 'suspended') audio.ctx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  const ctx = new AC();
+  const master = ctx.createGain();
+  master.gain.value = muted ? 0 : 0.8;
+  master.connect(ctx.destination);
+  const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const ch = noise.getChannelData(0), nr = mulberry32(99);
+  for (let i = 0; i < ch.length; i++) ch[i] = nr() * 2 - 1;
+  const sea = ctx.createBufferSource();
+  sea.buffer = noise;
+  sea.loop = true;
+  const seaF = ctx.createBiquadFilter();
+  seaF.type = 'lowpass';
+  seaF.frequency.value = 420;
+  const seaG = ctx.createGain();
+  seaG.gain.value = 0;
+  sea.connect(seaF).connect(seaG).connect(master);
+  sea.start();
+  audio = { ctx, master, noise, seaG };
+}
+// Per sound: filter type, frequency, Q, length in seconds, gain.
+const SOUNDS = {
+  water: ['bandpass', 900, 0.6, 0.22, 0.9],
+  sand: ['bandpass', 2600, 0.9, 0.09, 0.35],
+  grass: ['lowpass', 1100, 0.7, 0.08, 0.5],
+  rock: ['bandpass', 1700, 4.0, 0.05, 0.7],
+  snow: ['highpass', 2800, 0.7, 0.13, 0.35],
+  jump: ['bandpass', 600, 0.5, 0.18, 0.25],
+  drown: ['lowpass', 700, 0.5, 0.9, 1.2],
+};
+// The same height bands as the terrain colours in the shader.
+const surfaceAt = (h) => h < 0 ? 'water' : h < 0.06 ? 'sand' : h < 0.50 ? 'grass' : h < 0.75 ? 'rock' : 'snow';
+function play(kind, loud = 1) {
+  if (!audio || muted) return;
+  const [type, freq, q, len, gain] = SOUNDS[kind];
+  const ctx = audio.ctx, t = ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = audio.noise;
+  // A little randomness per step, or the walk sounds like a machine.
+  src.playbackRate.value = 0.9 + Math.random() * 0.2;
+  const f = ctx.createBiquadFilter();
+  f.type = type;
+  f.frequency.value = freq * (0.9 + Math.random() * 0.2);
+  f.Q.value = q;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(gain * loud, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  src.connect(f).connect(g).connect(audio.master);
+  src.start(t, Math.random() * 1.5, len + 0.05);
+}
+const STRIDE = 0.02;         // radians walked per footstep, two a second at walking pace
+let stride = 0;
+
+// How close the nearest water is, 1 in it, 0 from 0.06 away; a full scan
+// of the mesh, so only every 15th frame.
+let seaNear = 0, seaScan = 0;
+function scanSea() {
+  let best = -1;
+  const p = player.p;
+  for (let v = 0; v < nVerts; v++) {
+    if (shownH[v] >= 0) continue;
+    const k = dirArr[v * 3] * p[0] + dirArr[v * 3 + 1] * p[1] + dirArr[v * 3 + 2] * p[2];
+    if (k > best) best = k;
+  }
+  seaNear = 1 - sstep(0, 0.06, Math.acos(Math.min(1, best)));
+}
+
+/* The compass strip: half the horizon across the full width, a tick every
+ * 15 degrees, a label every 45. North is the planet's pole, the axis the
+ * sky turns round. */
+const compass = document.getElementById('compass');
+const cctx = compass.getContext('2d');
+const POINTS8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+function heading() {
+  const p = player.p, f = player.f, k = p[1];
+  const n = [-k * p[0], 1 - k * p[1], -k * p[2]];
+  if (Math.hypot(n[0], n[1], n[2]) < 1e-4) return 0;   // on the pole every way is south
+  norm(n);
+  const e = cross3(n, p);
+  return Math.atan2(dot3(f, e), dot3(f, n)) * 180 / Math.PI;
+}
+function drawCompass() {
+  const w = compass.clientWidth, h = compass.clientHeight;
+  if (compass.width !== Math.round(w * dpr)) { compass.width = Math.round(w * dpr); compass.height = Math.round(h * dpr); }
+  cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cctx.clearRect(0, 0, w, h);
+  const head = heading(), pxPerDeg = w / 180;
+  cctx.textAlign = 'center';
+  cctx.font = '600 12px ui-sans-serif, system-ui, -apple-system, sans-serif';
+  for (let deg = Math.ceil((head - 95) / 15) * 15; deg <= head + 95; deg += 15) {
+    const x = w / 2 + (deg - head) * pxPerDeg;
+    const d = ((deg % 360) + 360) % 360;
+    const major = d % 45 === 0;
+    cctx.fillStyle = 'rgba(226, 234, 244, 0.5)';
+    cctx.fillRect(Math.round(x), h - (major ? 8 : 5), 1, major ? 8 : 5);
+    if (major) {
+      cctx.fillStyle = d === 0 ? '#9fd8ff' : 'rgba(226, 234, 244, 0.94)';
+      cctx.fillText(POINTS8[d / 45], x, 15);
+    }
+  }
+  // The fixed mark for where the player looks.
+  cctx.fillStyle = '#9fd8ff';
+  cctx.beginPath();
+  cctx.moveTo(w / 2 - 5, 0); cctx.lineTo(w / 2 + 5, 0); cctx.lineTo(w / 2, 6);
+  cctx.fill();
 }
 
 // First-person camera: forward and up tilted by the look angle, written as
@@ -1202,6 +1449,14 @@ function arrowAt(s) {
 ui.drown = document.getElementById('drown');
 ui.keys = document.getElementById('keys');
 document.getElementById('bLand').addEventListener('click', land);
+const soundBtn = document.getElementById('sound');
+soundBtn.addEventListener('click', () => {
+  muted = !muted;
+  soundBtn.classList.toggle('off', muted);
+  initAudio();
+  if (audio) audio.master.gain.value = muted ? 0 : 0.8;
+  soundBtn.blur();
+});
 document.getElementById('help').addEventListener('click', () => {
   ui.keys.style.display = ui.keys.style.display === 'block' ? 'none' : 'block';
 });
@@ -1212,6 +1467,7 @@ document.getElementById('help').addEventListener('click', () => {
  * without the lock. */
 let dragging = false, lastX = 0, lastY = 0, idleAt = 0;
 canvas.addEventListener('pointerdown', (e) => {
+  initAudio();
   if (mode === 'walk') { canvas.requestPointerLock(); return; }
   dragging = true; lastX = e.clientX; lastY = e.clientY;
   canvas.setPointerCapture(e.pointerId);
@@ -1253,6 +1509,8 @@ function frame(t) {
   if (mode === 'build' && !dragging && t > idleAt) yaw += spin;
   if (auto && t - lastAuto > 240 && settled < nCells) { lastAuto = t; growChunk(); }
   if (mode === 'walk') walk(dt);
+  skyAngle += dt * Math.PI * 2 / DAY_LENGTH;
+  const sun = sunDir();
 
   // Morph the shown heights toward their targets; stop touching the
   // buffers once the terrain has settled.
@@ -1265,25 +1523,31 @@ function frame(t) {
   if (moving || geoDirty) { rebuildGeometry(); geoDirty = false; }
 
   let eye = ZERO, light, camDist = dist;
+  let amb = AMB_DAY, key = KEY_DAY, sky = null;
   if (mode === 'walk') {
     updateWalkRot();
     const e = player.alt + player.eye;
     eye = [player.p[0] * e, player.p[1] * e, player.p[2] * e];
     camDist = 0;
-    // The sun travels with the player at a fixed 40 degrees above the
-    // horizon, so there is always daylight; a fixed sun would put half the
-    // planet in night. Not higher: the terrain is gentle, and a sun from
-    // straight above lights every slope alike and flattens the cel steps.
-    // Its compass bearing comes from SUN, projected onto the local ground.
-    const up = player.p, k = dot3(SUN, up);
-    let tan = [SUN[0] - k * up[0], SUN[1] - k * up[1], SUN[2] - k * up[2]];
-    if (Math.hypot(tan[0], tan[1], tan[2]) < 1e-3) tan = player.f.slice();   // sun's own pole
-    norm(tan);
-    const se = Math.sin(0.70), ce = Math.cos(0.70);
-    light = mulRot([up[0] * se + tan[0] * ce, up[1] * se + tan[1] * ce, up[2] * se + tan[2] * ce]);
+    sky = daylight(dot3(player.p, sun));
+    amb = sky.amb;
+    key = sky.key;
+    light = mulRot(sky.moon ? sun.map((c) => -c) : sun);
+    drawCompass();
   } else {
     updateRot();
-    light = SUN;
+    // The map shows the real sun, so the night side is dark and the line
+    // between day and night moves across the planet. While the planet is
+    // still being built the light stays as in WFC Planet.
+    light = mode === 'map' ? mulRot(sun) : SUN;
+    if (mode === 'map') amb = [0.10, 0.12, 0.18];
+  }
+
+  if (audio) {
+    if (mode !== 'build' && ++seaScan % 15 === 1) scanSea();
+    // The surf swells and falls back every few seconds.
+    const surf = mode === 'build' ? 0 : seaNear * 0.35 * (0.6 + 0.4 * Math.sin(t * 0.0013));
+    audio.seaG.gain.setTargetAtTime(surf, audio.ctx.currentTime, 0.3);
   }
 
   const outline = mode === 'walk' && !!depthExt;
@@ -1301,7 +1565,29 @@ function frame(t) {
     gl.uniform3fv(gl.getUniformLocation(skyProg, 'uF'), cam.F);
     gl.uniform3fv(gl.getUniformLocation(skyProg, 'uUp'), player.p);
     gl.uniform2f(gl.getUniformLocation(skyProg, 'uTan'), WALK_TAN * W / H, WALK_TAN);
+    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uHorizon'), sky.horizon);
+    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uZenith'), sky.zenith);
+    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uSun'), sun);
+    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uGlow'), sky.glow);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    if (sky.stars > 0.01) {
+      // The stars turn with the sun: view rotation times the sky's turn
+      // about the poles, built column by column.
+      const c = Math.cos(skyAngle), s = Math.sin(skyAngle);
+      const starRot = new Float32Array([...mulRot([c, 0, s]), ...mulRot([0, 1, 0]), ...mulRot([-s, 0, c])]);
+      gl.enable(gl.BLEND);
+      // Add light, keep the alpha: the sky must stay "not land" for the outline.
+      gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+      gl.useProgram(nightStarProg);
+      bind(nightStarProg, 'aStar', bufNightStar, 4);
+      gl.uniformMatrix3fv(gl.getUniformLocation(nightStarProg, 'uRot'), false, starRot);
+      gl.uniformMatrix4fv(gl.getUniformLocation(nightStarProg, 'uProj'), false, walkProj);
+      gl.uniform1f(gl.getUniformLocation(nightStarProg, 'uPx'), dpr);
+      gl.uniform1f(gl.getUniformLocation(nightStarProg, 'uNight'), sky.stars);
+      gl.drawArrays(gl.POINTS, 0, N_NIGHT_STARS);
+      gl.disable(gl.BLEND);
+    }
   } else {
     // Stars and halo, additive, no depth.
     gl.enable(gl.BLEND);
@@ -1336,6 +1622,9 @@ function frame(t) {
   gl.uniform1f(pu('uFog'), mode === 'walk' ? 2.5 : 0);
   gl.uniform1f(pu('uToon'), outline ? 1 : 0);
   gl.uniform1f(pu('uZones'), mode === 'map' ? 1 : 0);
+  gl.uniform3fv(pu('uAmb'), amb);
+  gl.uniform3fv(pu('uKey'), key);
+  gl.uniform3fv(pu('uHorizon'), sky ? sky.horizon : SKY.horizon.day);
   gl.uniform1f(pu('uT'), t * 0.001);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufIdx);
   gl.drawElements(gl.TRIANGLES, mesh.tris.length, gl.UNSIGNED_SHORT, 0);
@@ -1358,6 +1647,20 @@ function frame(t) {
     gl.uniform2f(ou('uNF'), WALK_NEAR, WALK_FAR);
     gl.uniform1f(ou('uFog'), 2.5);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  if (mode === 'map' && trailN) {
+    // The trail, with the depth test on so the far side hides it.
+    gl.useProgram(markProg);
+    gl.uniformMatrix3fv(gl.getUniformLocation(markProg, 'uRot'), false, rot);
+    gl.uniformMatrix4fv(gl.getUniformLocation(markProg, 'uProj'), false, proj);
+    gl.uniform1f(gl.getUniformLocation(markProg, 'uDist'), dist);
+    gl.uniform1f(gl.getUniformLocation(markProg, 'uSize'), 3 * dpr);
+    gl.uniform3f(gl.getUniformLocation(markProg, 'uCol'), 1.0, 0.84, 0.25);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufTrail);
+    if (trailDirty) { gl.bufferData(gl.ARRAY_BUFFER, trail.subarray(0, trailN * 3), gl.DYNAMIC_DRAW); trailDirty = false; }
+    bind(markProg, 'aP', bufTrail, 3);
+    gl.drawArrays(gl.POINTS, 0, trailN);
   }
 
   if (mode === 'map') {

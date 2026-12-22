@@ -15,7 +15,16 @@ stepping into it drowns you, then you start again somewhere else on land.
 Wading is slower than walking, and wading along the shelves gets you to some
 of the other islands. **M** switches to the outside view, with a red
 arrow where the player stands, pointing the way they face; the map shows the
-shallow and the deep water, so you can plan a route to another island.
+shallow and the deep water, so you can plan a route to another island, and
+a yellow trail of where you have been. A compass strip runs across the top
+of the walk view.
+
+Days pass: the sky turns once every five minutes, three of light and two of
+night, with sunrise in the east, an orange sunset in the west and stars at
+night. The time of day depends on where you stand, so walking east brings
+the evening sooner. Footsteps sound different on grass, sand, rock, snow
+and in the water, and the surf grows louder near the sea; the speaker
+button turns the sound off.
 
 The planet is a sphere, so walking straight ahead long enough takes you once
 round the world and back to where you started.
@@ -35,8 +44,11 @@ surface is water.
 
 The walk view uses the same planet shader with the eye subtracted on the GPU,
 a full-screen sky that shades each pixel by its height above the local
-horizon, and distance haze in the horizon colour. The sun travels with the
-player at 40 degrees above the horizon, so it is always day.
+horizon, and distance haze in the horizon colour. The sun stands still in space
+while the sky turns about the poles; how much light falls depends on its
+height above the player's horizon, from day through dusk to a dim blue
+moonlight. All sound is made in the browser from one buffer of noise, each
+footstep a short burst through a filter chosen by the ground.
 
 Space jumps; deep water only drowns you when you land, so a good jump
 clears a narrow channel.

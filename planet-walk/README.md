@@ -10,7 +10,7 @@ random spot of dry ground. Walk with W/S or the up and down arrows, turn
 with A/D or the left and right arrows, look around with a two-finger swipe on
 the trackpad, or click once and move the pointer like a mouse (Esc gives the
 pointer back). Water is deadly: step into the sea and you drown, then start
-again somewhere else on land. **M** switches to the outside view, with a red
+again somewhere else on land. Space jumps. **M** switches to the outside view, with a red
 arrow where the player stands, pointing the way they face.
 
 The planet is a sphere, so walking straight ahead long enough takes you once
@@ -34,7 +34,11 @@ a full-screen sky that shades each pixel by its height above the local
 horizon, and distance haze in the horizon colour. The sun travels with the
 player at 40 degrees above the horizon, so it is always day.
 
-The walk view is cel-shaded. Light on land falls in three steps, and a
+Space jumps; water only drowns you when you land, so a good jump clears a
+narrow channel.
+
+The walk view is cel-shaded. Light on land falls in three steps, the terrain
+colours are flat areas with hard, pixel-sharp borders, and a
 second pass draws a fine dark line wherever the depth jumps or land meets
 water. It finds the jumps with the Laplacian of inverse depth, which is zero
 across any flat surface on screen, so slopes stay clean however steep they

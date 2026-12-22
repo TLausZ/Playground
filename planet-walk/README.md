@@ -11,7 +11,7 @@ with A/D or the left and right arrows, look around with a two-finger swipe on
 the trackpad, or click once and move the pointer like a mouse (Esc gives the
 pointer back). Water is deadly: step into the sea and you drown, then start
 again somewhere else on land. **M** switches to the outside view, with a red
-dot where the player stands.
+arrow where the player stands, pointing the way they face.
 
 The planet is a sphere, so walking straight ahead long enough takes you once
 round the world and back to where you started.

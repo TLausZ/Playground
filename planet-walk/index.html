@@ -674,26 +674,22 @@ const skyProg = compile(`
   }
 `);
 
-// Map marker: the player as one round point.
+// Map marker: the player as an arrow lying on the ground, pointing where
+// they look.
 const markProg = compile(`
   attribute vec3 aP;
   uniform mat3 uRot;
   uniform mat4 uProj;
   uniform float uDist;
-  uniform float uSize;
   void main() {
     vec3 p = uRot * aP;
     p.z -= uDist;
     gl_Position = uProj * vec4(p, 1.0);
-    gl_PointSize = uSize;
   }
 `, `
   precision mediump float;
-  void main() {
-    float r = length(gl_PointCoord - 0.5);
-    if (r > 0.5) discard;
-    gl_FragColor = vec4(r > 0.34 ? vec3(1.0) : vec3(0.95, 0.20, 0.15), 1.0);
-  }
+  uniform vec3 uCol;
+  void main() { gl_FragColor = vec4(uCol, 1.0); }
 `);
 const bufMark = gl.createBuffer();
 
@@ -1039,6 +1035,16 @@ const mulRot = (v) => [
   rot[2] * v[0] + rot[5] * v[1] + rot[8] * v[2],
 ];
 
+// Arrowhead of half-length s on the tangent plane at the player, notched
+// at the back so front and back cannot be confused: two triangles,
+// tip-left-notch and tip-notch-right.
+function arrowAt(s) {
+  const r = player.r + 0.01, p = player.p, f = player.f, q = cross3(f, p);
+  const at = (a, b) => [p[0] * r + f[0] * a + q[0] * b, p[1] * r + f[1] * a + q[1] * b, p[2] * r + f[2] * a + q[2] * b];
+  const tip = at(s, 0), left = at(-s, -0.8 * s), notch = at(-0.45 * s, 0), right = at(-s, 0.8 * s);
+  return new Float32Array([...tip, ...left, ...notch, ...tip, ...notch, ...right]);
+}
+
 ui.drown = document.getElementById('drown');
 ui.keys = document.getElementById('keys');
 document.getElementById('bLand').addEventListener('click', land);
@@ -1169,18 +1175,21 @@ function frame(t) {
   gl.drawElements(gl.TRIANGLES, mesh.tris.length, gl.UNSIGNED_SHORT, 0);
 
   if (mode === 'map') {
-    // The player, always drawn on top so the dot never hides in a valley.
+    // The player, always drawn on top so the arrow never hides in a valley:
+    // a white arrow, then a smaller red one inside it as the fill.
     gl.disable(gl.DEPTH_TEST);
-    const r = player.r + 0.01;
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufMark);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([player.p[0] * r, player.p[1] * r, player.p[2] * r]), gl.DYNAMIC_DRAW);
     gl.useProgram(markProg);
-    bind(markProg, 'aP', bufMark, 3);
     gl.uniformMatrix3fv(gl.getUniformLocation(markProg, 'uRot'), false, rot);
     gl.uniformMatrix4fv(gl.getUniformLocation(markProg, 'uProj'), false, proj);
     gl.uniform1f(gl.getUniformLocation(markProg, 'uDist'), dist);
-    gl.uniform1f(gl.getUniformLocation(markProg, 'uSize'), 14 * dpr);
-    gl.drawArrays(gl.POINTS, 0, 1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufMark);
+    gl.bufferData(gl.ARRAY_BUFFER, arrowAt(0.05), gl.DYNAMIC_DRAW);
+    bind(markProg, 'aP', bufMark, 3);
+    gl.uniform3f(gl.getUniformLocation(markProg, 'uCol'), 1, 1, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.bufferData(gl.ARRAY_BUFFER, arrowAt(0.032), gl.DYNAMIC_DRAW);
+    gl.uniform3f(gl.getUniformLocation(markProg, 'uCol'), 0.95, 0.20, 0.15);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
 
   requestAnimationFrame(frame);

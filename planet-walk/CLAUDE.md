@@ -16,7 +16,8 @@ Ein einziges File: `index.html`. Rohes WebGL 1, keine Dependencies, kein Build. 
 - **Licht**: `uLight` kommt in View-Koordinaten. Im Orbit ist das die feste Lichtrichtung aus `planetWebGL`, also sieht der Planet aus wie dort. Im Walk steht die Sonne immer hoch über dem Spieler (`up * 1.2 + SUN`). Eine feste Sonne gäbe auf der halben Welt Nacht.
 - **Himmel und Dunst**: Vollbild-Quad, das pro Pixel den Blickstrahl rekonstruiert und nach Höhe über dem lokalen Horizont einfärbt. Der Planet-Shader mischt nach Distanz in die Horizontfarbe (`uFog`). Rim-Glow ist im Walk aus (`uRim`), er ist nur von aussen sinnvoll.
 - **Steuerung**: Tasten über `e.code`, damit sie auf QWERTZ gleich liegen. Trackpad: Zwei-Finger-Swipe kommt als `wheel` und schaut ohne Klick herum. Ein Klick holt Pointer Lock, dann schaut die normale Fingerbewegung (`movementX/Y`), Esc gibt den Zeiger zurück. Beides behalten: Kinder finden den Swipe ohne Erklärung, Pointer Lock fühlt sich an wie Minecraft.
-- **Modi**: `build` (Planet bauen, Panel sichtbar), `walk` (Ich-Ansicht, Panel weg), `map` (Orbit mit Spielerpunkt, Panel sichtbar, Planet zum Spieler gedreht, kein Auto-Spin). «New» geht immer zurück zu `build`.
+- **Kartenpfeil**: `arrowAt(s)` legt eine Pfeilspitze mit Kerbe hinten in die Tangentialebene am Spieler, Spitze entlang `player.f`. Zwei Durchgänge, weiss gross, dann rot kleiner, ohne Tiefentest. Die Kerbe bleibt drin: ohne sie ist ein Dreieck von vorn und hinten kaum zu unterscheiden.
+- **Modi**: `build` (Planet bauen, Panel sichtbar), `walk` (Ich-Ansicht, Panel weg), `map` (Orbit mit Spielerpfeil, Panel sichtbar, Planet zum Spieler gedreht, kein Auto-Spin). «New» geht immer zurück zu `build`.
 
 ## Regeln
 

@@ -62,7 +62,8 @@ zwischen Land und Himmel. Die Sonne steht immer 40° über dem Horizont des
 Spielers; es gibt keine Nacht.
 
 Die Ich-Ansicht ist cel-shaded: Das Licht auf Land fällt in drei Stufen
-(Schatten, halb, voll), Konturen und Küste tragen eine feine, fast schwarze
+(Schatten, halb, voll), die Geländefarben sind klare Flächen ohne Verlauf
+(Sand, Gras, Wald, Fels, Schnee), die Kanten pixelscharf, Konturen und Küste tragen eine feine, fast schwarze
 Linie von einem Pixel, die in der Ferne im Dunst verschwindet. Die Karte von
 aussen bleibt weich schattiert wie in WFC Planet. Auf der Karte markiert ein roter Pfeil mit weissem Rand
 den Spieler und seine Blickrichtung, die einzige kräftige Farbe neben dem

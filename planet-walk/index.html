@@ -80,6 +80,7 @@
   <div><b>W / &uarr;</b>walk</div>
   <div><b>S / &darr;</b>back</div>
   <div><b>A D / &larr; &rarr;</b>turn</div>
+  <div><b>space</b>jump</div>
   <div><b>two fingers</b>look around</div>
   <div><b>click</b>look with the trackpad, Esc to stop</div>
   <div><b>M</b>map</div>
@@ -522,6 +523,9 @@ function computeTargets() {
  * ------------------------------------------------------------------ */
 const canvas = document.getElementById('gl');
 const gl = canvas.getContext('webgl', { antialias: true, preserveDrawingBuffer: true });
+// fwidth for pixel-sharp cel edges; part of every desktop WebGL 1, and it
+// has to be enabled before the planet shader compiles.
+gl.getExtension('OES_standard_derivatives');
 
 function compile(vsSrc, fsSrc) {
   const mk = (type, src) => {
@@ -563,6 +567,7 @@ const planetProg = compile(`
     gl_Position = uProj * vec4(p, 1.0);
   }
 `, `
+  #extension GL_OES_standard_derivatives : enable
   precision mediump float;
   varying vec3 vN; varying vec3 vUp; varying vec3 vDirM; varying float vH; varying vec3 vV;
   uniform float uT;
@@ -576,6 +581,18 @@ const planetProg = compile(`
   const vec3 HORIZON = vec3(0.70, 0.80, 0.90);
   const vec3 AMB = vec3(0.30, 0.36, 0.47);
   const vec3 KEY = vec3(0.98, 0.92, 0.80);
+  // A hard edge at m, antialiased over exactly one pixel whatever the
+  // distance: up close a big triangle spreads a small change over many
+  // pixels, and any fixed window shows there as a soft blur.
+  float edge(float m, float x) {
+    float w = fwidth(x) * 0.75 + 1e-5;
+    return smoothstep(m - w, m + w, x);
+  }
+  // A soft ramp from a to b, or with uToon a hard edge at its midpoint, so
+  // the cel view gets flat areas of sand, grass, forest, rock and snow.
+  float band(float a, float b, float x) {
+    return mix(smoothstep(a, b, x), edge(0.5 * (a + b), x), uToon);
+  }
   void main() {
     vec3 N = normalize(vN);
     vec3 L = normalize(uLight);
@@ -598,16 +615,16 @@ const planetProg = compile(`
       vec3 forest = vec3(0.12, 0.28, 0.15);
       vec3 rock = vec3(0.42, 0.39, 0.34);
       vec3 snow = vec3(0.93, 0.95, 0.97);
-      col = mix(sand, grass, smoothstep(0.02, 0.10, vH));
-      col = mix(col, forest, smoothstep(0.12, 0.34, vH));
-      col = mix(col, rock, smoothstep(0.38, 0.62, vH));
-      col = mix(col, snow, smoothstep(0.68, 0.82, vH));
+      col = mix(sand, grass, band(0.02, 0.10, vH));
+      col = mix(col, forest, band(0.12, 0.34, vH));
+      col = mix(col, rock, band(0.38, 0.62, vH));
+      col = mix(col, snow, band(0.68, 0.82, vH));
       // Steep ground breaks to rock whatever its height.
       float slope = 1.0 - clamp(dot(N, normalize(vUp)), 0.0, 1.0);
-      col = mix(col, rock, clamp(slope * 2.4 - 0.12, 0.0, 0.75));
+      float steep = slope * 2.4 - 0.12;
+      col = mix(col, rock, mix(clamp(steep, 0.0, 0.75), edge(0.32, steep), uToon));
       // Cel look: the sun falls in three steps, shadow, half and full.
-      // The narrow smoothsteps keep the band edges from stair-stepping.
-      float toon = 0.5 * smoothstep(0.33, 0.37, lam) + 0.5 * smoothstep(0.76, 0.80, lam);
+      float toon = 0.5 * edge(0.35, lam) + 0.5 * edge(0.78, lam);
       lam = mix(lam, toon, uToon);
     }
     col = col * (AMB + KEY * lam);
@@ -953,7 +970,11 @@ const EYE = 0.008;           // eye height above the ground, planet radius 1
 const WALK_SPEED = 0.04;     // radius units per second, about 2.5 minutes round the equator
 const TURN_SPEED = 1.8;      // radians per second on the keys
 const SUN = [-0.42, 0.55, 0.72];
-const player = { p: [0, 1, 0], f: [0, 0, -1], look: 0, r: 1, dead: 0 };
+const JUMP_V = 0.045;        // take-off speed, radius units per second
+const GRAVITY = 0.15;        // peak about 0.007 above the ground, 0.6 s in the air
+// r is the ground radius under the feet, alt the radius of the feet
+// themselves; they differ only in the air.
+const player = { p: [0, 1, 0], f: [0, 0, -1], look: 0, r: 1, alt: 1, vy: 0, dead: 0 };
 let mode = 'build';          // build: grow the planet, walk: first person, map: outside view
 
 const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]); v[0] /= l; v[1] /= l; v[2] /= l; return v; };
@@ -1023,7 +1044,8 @@ function spawn() {
   player.f = norm([a[0] - k * player.p[0], a[1] - k * player.p[1], a[2] - k * player.p[2]]);
   player.look = 0;
   player.dead = 0;
-  player.r = groundAt(player.p)[0];
+  player.r = player.alt = groundAt(player.p)[0];
+  player.vy = 0;
   // Self-check: straight above a vertex the ground is that vertex.
   console.assert(Math.abs(player.r - Math.hypot(posArr[v * 3], posArr[v * 3 + 1], posArr[v * 3 + 2])) < 1e-5,
     'groundAt misses the mesh');
@@ -1031,6 +1053,7 @@ function spawn() {
 }
 
 function land() {
+  document.activeElement.blur();
   if (settled < nCells) finishAll();
   // Skip the morph: the ground has to be final before anyone stands on it.
   shownH.set(targetH);
@@ -1062,15 +1085,26 @@ function turn(a) {
 function lookBy(a) { player.look = Math.max(-1.3, Math.min(1.3, player.look + a)); }
 
 const keys = new Set();
+let jumpQueued = false;
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && !e.repeat) {
     if (mode === 'walk') setMode('map');
     else if (mode === 'map') setMode('walk');
     return;
   }
+  // Space must not reach a focused button, or it would press Land again.
+  if (e.code === 'Space') {
+    e.preventDefault();
+    // Remembered until the next frame: a quick tap can go down and up
+    // between two frames and would otherwise never be seen as held.
+    jumpQueued = true;
+  }
   keys.add(e.code);
 });
-window.addEventListener('keyup', (e) => keys.delete(e.code));
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Space') e.preventDefault();
+  keys.delete(e.code);
+});
 window.addEventListener('blur', () => keys.clear());
 const held = (...codes) => codes.some((c) => keys.has(c));
 
@@ -1083,17 +1117,30 @@ function walk(dt) {
   const t = (held('KeyD', 'ArrowRight') ? 1 : 0) - (held('KeyA', 'ArrowLeft') ? 1 : 0);
   if (t) turn(t * TURN_SPEED * dt);
   const m = (held('KeyW', 'ArrowUp') ? 1 : 0) - (held('KeyS', 'ArrowDown') ? 1 : 0);
-  if (!m) return;
-  const p = player.p, f = player.f, step = m * WALK_SPEED * dt;
-  for (let i = 0; i < 3; i++) p[i] += f[i] * step;
-  norm(p);
-  // Keep the heading tangent to the sphere at the new spot.
-  const k = dot3(f, p);
-  for (let i = 0; i < 3; i++) f[i] -= k * p[i];
-  norm(f);
-  const [r, h] = groundAt(p);
+  if (m) {
+    const p = player.p, f = player.f, step = m * WALK_SPEED * dt;
+    for (let i = 0; i < 3; i++) p[i] += f[i] * step;
+    norm(p);
+    // Keep the heading tangent to the sphere at the new spot.
+    const k = dot3(f, p);
+    for (let i = 0; i < 3; i++) f[i] -= k * p[i];
+    norm(f);
+  }
+  const [r, h] = groundAt(player.p);
+  const grounded = player.alt <= player.r + 1e-9;
+  if (grounded && (jumpQueued || held('Space'))) player.vy = JUMP_V;
+  jumpQueued = false;
+  player.alt += player.vy * dt;
+  player.vy -= GRAVITY * dt;
+  // Walking downhill keeps the feet on the ground instead of stepping off
+  // into a tiny fall each frame; only a real jump leaves it.
+  if (player.alt <= r || (grounded && player.vy <= 0 && player.alt - r < 0.003)) {
+    player.alt = r;
+    player.vy = 0;
+    // Water only drowns on touchdown, so a jump can clear a narrow channel.
+    if (h < 0) { player.dead = 1.6; ui.drown.style.display = 'flex'; }
+  }
   player.r = r;
-  if (h < 0) { player.dead = 1.6; ui.drown.style.display = 'flex'; }
 }
 
 // First-person camera: forward and up tilted by the look angle, written as
@@ -1192,7 +1239,7 @@ function frame(t) {
   let eye = ZERO, light, camDist = dist;
   if (mode === 'walk') {
     updateWalkRot();
-    const e = player.r + EYE;
+    const e = player.alt + EYE;
     eye = [player.p[0] * e, player.p[1] * e, player.p[2] * e];
     camDist = 0;
     // The sun travels with the player at a fixed 40 degrees above the

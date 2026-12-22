@@ -754,6 +754,97 @@ const markProg = compile(`
 const bufMark = gl.createBuffer();
 const bufTrail = gl.createBuffer();
 
+/* ------------------------------------------------------------------
+ * Grass and flowers, walk view only: tufts of two crossed upright quads
+ * with a pixel texture whose gaps are cut out, so each tuft reads as grass
+ * from every side. They grow only in a circle round the player, shrink to
+ * nothing at its rim and are rebuilt as the player moves.
+ * ------------------------------------------------------------------ */
+const grassProg = compile(`
+  attribute vec3 aBase;     // foot of the tuft on the ground, model space
+  attribute vec3 aOff;      // corner offset from the foot, model space
+  attribute vec2 aUV;       // atlas u, v from 0 at the foot to 1 at the tip
+  uniform mat3 uRot;
+  uniform mat4 uProj;
+  uniform vec3 uEye;
+  uniform float uT;
+  uniform float uR;         // radius of the grass circle
+  varying vec2 vUV; varying vec3 vUp; varying vec3 vV;
+  void main() {
+    // Shrink towards the rim, measured from the eye every frame, so tufts
+    // grow in smoothly instead of popping when the circle is rebuilt.
+    float s = 1.0 - smoothstep(uR * 0.7, uR, length(aBase - uEye));
+    float ph = uT * 1.7 + aBase.x * 900.0 + aBase.z * 700.0;
+    vec3 wind = vec3(sin(ph), sin(ph * 0.8 + 1.3), cos(ph * 1.1)) * 0.00022 * aUV.y;
+    vec3 p = uRot * (aBase + (aOff + wind) * s - uEye);
+    vUV = aUV;
+    vUp = uRot * normalize(aBase);
+    vV = -p;
+    gl_Position = uProj * vec4(p, 1.0);
+  }
+`, `
+  precision mediump float;
+  varying vec2 vUV; varying vec3 vUp; varying vec3 vV;
+  uniform sampler2D uTex;
+  uniform vec3 uLight, uAmb, uKey, uHorizon;
+  uniform float uFog;
+  uniform float uAlpha;     // 0.75 into the outline buffer: grass gets no lines
+  void main() {
+    vec4 t = texture2D(uTex, vec2(vUV.x, 1.0 - vUV.y));
+    if (t.a < 0.5) discard;
+    // Lit as the ground below it, in the same three cel steps.
+    float lam = max(0.0, dot(normalize(vUp), normalize(uLight)));
+    lam = 0.5 * step(0.35, lam) + 0.5 * step(0.78, lam);
+    vec3 col = t.rgb * (uAmb + uKey * lam);
+    col = mix(col, uHorizon, 1.0 - exp(-length(vV) * uFog));
+    gl_FragColor = vec4(col, uAlpha);
+  }
+`);
+const bufGrass = gl.createBuffer();
+const grassTex = gl.createTexture();
+const ATLAS = 5;             // tiles: grass, dark grass, white, red and blue flower
+{
+  // Our own pixel art, 16 by 16 per tile, drawn once from a fixed seed.
+  const c = document.createElement('canvas');
+  c.width = 16 * ATLAS; c.height = 16;
+  const g = c.getContext('2d');
+  const img = g.createImageData(c.width, 16);
+  const put = (x, y, rgb) => { const i = (y * c.width + x) * 4; img.data.set([rgb[0], rgb[1], rgb[2], 255], i); };
+  const r = mulberry32(424242);
+  const blades = (tile, pal) => {
+    for (let x = 0; x < 16; x++) {
+      if (r() < 0.18) continue;
+      const top = 15 - (4 + Math.floor(r() * 12));
+      for (let y = 15; y > top; y--) {
+        if (y < top + 4 && r() < 0.35) continue;            // ragged tips
+        put(tile * 16 + x, y, pal[Math.floor(r() * pal.length)]);
+      }
+    }
+  };
+  blades(0, [[70, 125, 60], [95, 150, 75], [52, 100, 48]]);
+  blades(1, [[40, 90, 48], [58, 110, 60], [30, 70, 38]]);
+  const flower = (tile, petal, heart) => {
+    const ox = tile * 16;
+    for (let y = 7; y < 16; y++) put(ox + 7, y, [52, 110, 48]);
+    put(ox + 6, 12, [60, 125, 55]); put(ox + 8, 10, [60, 125, 55]);
+    for (const [dx, dy] of [[0, -2], [-1, -1], [0, -1], [1, -1], [-2, 0], [-1, 0], [1, 0], [2, 0], [-1, 1], [0, 1], [1, 1], [0, 2]]) {
+      put(ox + 7 + dx, 5 + dy, petal);
+    }
+    put(ox + 7, 5, heart);
+  };
+  flower(2, [240, 240, 235], [235, 200, 60]);
+  flower(3, [220, 50, 45], [120, 20, 20]);
+  flower(4, [90, 120, 230], [200, 220, 255]);
+  g.putImageData(img, 0, 0);
+  gl.bindTexture(gl.TEXTURE_2D, grassTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  // Nearest, so the pixels stay pixels.
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+
 // Walk-view stars: points on the sky sphere, turning with the sun about
 // the poles, so they rise and set like the sun does and only show at night.
 const nightStarProg = compile(`
@@ -809,6 +900,7 @@ const outlineProg = compile(`
   uniform vec2 uNF;         // near and far plane
   uniform float uFog;
   const vec3 INK = vec3(0.07, 0.09, 0.11);
+  float isGrass(float a) { return step(abs(a - 0.75), 0.1); }
   float invDepth(vec2 uv) {
     float z = texture2D(uDepth, uv).r * 2.0 - 1.0;
     return (uNF.y + uNF.x - z * (uNF.y - uNF.x)) / (2.0 * uNF.x * uNF.y);
@@ -824,11 +916,17 @@ const outlineProg = compile(`
     float lap = (invDepth(vUV - dx) + invDepth(vUV + dx)
                + invDepth(vUV - dy) + invDepth(vUV + dy) - 4.0 * w) / w;
     float edge = smoothstep(0.03, 0.10, -lap);
-    float water = min(min(texture2D(uCol, vUV - dx).a, texture2D(uCol, vUV + dx).a),
-                      min(texture2D(uCol, vUV - dy).a, texture2D(uCol, vUV + dy).a));
-    float coast = step(0.25, c.a - water);
+    float a1 = texture2D(uCol, vUV - dx).a, a2 = texture2D(uCol, vUV + dx).a;
+    float a3 = texture2D(uCol, vUV - dy).a, a4 = texture2D(uCol, vUV + dy).a;
+    float water = min(min(a1, a2), min(a3, a4));
+    // Zones in alpha: land 1, grass 0.75, shallow 0.5, deep water and sky 0.
+    // A step of more than 0.3 is a coast; land to grass (0.25) is not.
+    float coast = step(0.3, c.a - water);
+    // No lines on or next to grass: around thousands of blades they would
+    // turn the meadow into black scribble.
+    float grass = max(max(isGrass(c.a), isGrass(a1)), max(max(isGrass(a2), isGrass(a3)), isGrass(a4)));
     // Lines fade into the haze with the terrain, or the horizon would buzz.
-    float line = max(edge, coast) * exp(-uFog / w);
+    float line = max(edge, coast) * exp(-uFog / w) * (1.0 - grass);
     gl_FragColor = vec4(mix(c.rgb, INK, line * 0.85), 1.0);
   }
 `);
@@ -1139,6 +1237,7 @@ function land() {
   shownH.set(targetH);
   rebuildGeometry();
   geoDirty = false;
+  bakeTriDirs();
   spawn();
   morningAt(player.p);
   setMode('walk');
@@ -1298,6 +1397,69 @@ function trailAdd() {
   trailN++;
   trailLast = player.p.slice();
   trailDirty = true;
+}
+
+/* Grass placement. Each triangle near the player seeds its own random
+ * numbers from its index and the planet seed, so a tuft always stands in
+ * the same spot, however often the circle is rebuilt. */
+const GRASS_R = 0.075;       // radius of the grass circle, radians
+const GRASS_REBUILD = 0.015; // rebuild after walking this far
+const TUFTS_PER_TRI = 22;
+const nTris = mesh.tris.length / 3;
+const triDir = new Float32Array(nTris * 3);
+let grassAt = null, grassVerts = 0;
+function bakeTriDirs() {
+  for (let t = 0; t < nTris; t++) {
+    const a = mesh.tris[t * 3] * 3, b = mesh.tris[t * 3 + 1] * 3, c = mesh.tris[t * 3 + 2] * 3;
+    const d = norm([dirArr[a] + dirArr[b] + dirArr[c], dirArr[a + 1] + dirArr[b + 1] + dirArr[c + 1], dirArr[a + 2] + dirArr[b + 2] + dirArr[c + 2]]);
+    triDir.set(d, t * 3);
+  }
+  grassAt = null;
+}
+function buildGrass() {
+  const p = player.p, cosR = Math.cos(GRASS_R), P = posArr;
+  const out = [];
+  for (let t = 0; t < nTris; t++) {
+    const td = [triDir[t * 3], triDir[t * 3 + 1], triDir[t * 3 + 2]];
+    if (dot3(td, p) < cosR) continue;
+    const ia = mesh.tris[t * 3], ib = mesh.tris[t * 3 + 1], ic = mesh.tris[t * 3 + 2];
+    const A = [P[ia * 3], P[ia * 3 + 1], P[ia * 3 + 2]];
+    const B = [P[ib * 3], P[ib * 3 + 1], P[ib * 3 + 2]];
+    const C = [P[ic * 3], P[ic * 3 + 1], P[ic * 3 + 2]];
+    // Steep triangles are rock in the shader; no grass there either.
+    const n = norm(cross3([B[0] - A[0], B[1] - A[1], B[2] - A[2]], [C[0] - A[0], C[1] - A[1], C[2] - A[2]]));
+    if ((1 - Math.abs(dot3(n, td))) * 2.4 - 0.12 > 0.32) continue;
+    const rng = mulberry32((Math.imul(t, 2654435761) ^ seed) >>> 0);
+    for (let i = 0; i < TUFTS_PER_TRI; i++) {
+      let u = rng(), v = rng();
+      if (u + v > 1) { u = 1 - u; v = 1 - v; }
+      const w0 = 1 - u - v;
+      const h = shownH[ia] * w0 + shownH[ib] * u + shownH[ic] * v;
+      const pick = rng(), size = rng(), ang = rng() * Math.PI;
+      // Grass and forest bands of the colour ramp, not sand, rock or snow.
+      if (h < 0.07 || h > 0.49) continue;
+      const tile = h > 0.23 ? 1 : pick < 0.05 ? 2 + Math.floor(pick * 60) % 3 : 0;
+      const base = [A[0] * w0 + B[0] * u + C[0] * v, A[1] * w0 + B[1] * u + C[1] * v, A[2] * w0 + B[2] * u + C[2] * v];
+      const up = norm(base.slice());
+      const t1 = norm(cross3(up, Math.abs(up[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
+      const t2 = cross3(up, t1);
+      const hgt = tile >= 2 ? 0.0024 : 0.0024 + size * 0.0014;
+      const hw = tile >= 2 ? 0.0009 : 0.0012;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const u0 = tile / ATLAS, u1 = (tile + 1) / ATLAS;
+      for (const q of [[t1[0] * ca + t2[0] * sa, t1[1] * ca + t2[1] * sa, t1[2] * ca + t2[2] * sa],
+                       [t2[0] * ca - t1[0] * sa, t2[1] * ca - t1[1] * sa, t2[2] * ca - t1[2] * sa]]) {
+        const corner = (side, top) => [q[0] * hw * side + up[0] * hgt * top, q[1] * hw * side + up[1] * hgt * top, q[2] * hw * side + up[2] * hgt * top];
+        const vert = (side, top) => out.push(...base, ...corner(side, top), side < 0 ? u0 : u1, top);
+        vert(-1, 0); vert(1, 0); vert(1, 1);
+        vert(-1, 0); vert(1, 1); vert(-1, 1);
+      }
+    }
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufGrass);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.DYNAMIC_DRAW);
+  grassVerts = out.length / 8;
+  grassAt = p.slice();
 }
 
 /* ------------------------------------------------------------------
@@ -1628,6 +1790,37 @@ function frame(t) {
   gl.uniform1f(pu('uT'), t * 0.001);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufIdx);
   gl.drawElements(gl.TRIANGLES, mesh.tris.length, gl.UNSIGNED_SHORT, 0);
+
+  if (mode === 'walk') {
+    if (!grassAt || dot3(grassAt, player.p) < Math.cos(GRASS_REBUILD)) buildGrass();
+    if (grassVerts) {
+      gl.useProgram(grassProg);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufGrass);
+      const gp = (n) => gl.getUniformLocation(grassProg, n);
+      const loc = (n) => gl.getAttribLocation(grassProg, n);
+      gl.enableVertexAttribArray(loc('aBase'));
+      gl.vertexAttribPointer(loc('aBase'), 3, gl.FLOAT, false, 32, 0);
+      gl.enableVertexAttribArray(loc('aOff'));
+      gl.vertexAttribPointer(loc('aOff'), 3, gl.FLOAT, false, 32, 12);
+      gl.enableVertexAttribArray(loc('aUV'));
+      gl.vertexAttribPointer(loc('aUV'), 2, gl.FLOAT, false, 32, 24);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, grassTex);
+      gl.uniform1i(gp('uTex'), 0);
+      gl.uniformMatrix3fv(gp('uRot'), false, rot);
+      gl.uniformMatrix4fv(gp('uProj'), false, walkProj);
+      gl.uniform3fv(gp('uEye'), eye);
+      gl.uniform1f(gp('uT'), t * 0.001);
+      gl.uniform1f(gp('uR'), GRASS_R);
+      gl.uniform3fv(gp('uLight'), light);
+      gl.uniform3fv(gp('uAmb'), amb);
+      gl.uniform3fv(gp('uKey'), key);
+      gl.uniform3fv(gp('uHorizon'), sky.horizon);
+      gl.uniform1f(gp('uFog'), 2.5);
+      gl.uniform1f(gp('uAlpha'), outline ? 0.75 : 1);
+      gl.drawArrays(gl.TRIANGLES, 0, grassVerts);
+    }
+  }
 
   if (outline) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

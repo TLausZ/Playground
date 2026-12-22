@@ -74,6 +74,13 @@ Horizont, dann Dämmerung und eine dunkelblaue Nacht mit Sternen. Das Gelände
 bleibt nachts im schwachen bläulichen Mondlicht lesbar, Spielen soll auch
 nachts gehen.
 
+Gras und Blumen sind Pixelkunst, 16 × 16 Pixel pro Kachel, ungefiltert:
+Gras in drei hellen Grüntönen (rgb 70/125/60, 95/150/75, 52/100/48), im
+Waldgürtel dunkler (40/90/48, 58/110/60, 30/70/38), etwas heller als der
+Boden darunter, damit die Halme sich abheben. Blumen sind weiss mit gelber
+Mitte, rot oder blau, etwa jedes zwanzigste Büschel im Grasgürtel. Gras
+trägt keine Konturlinien.
+
 Oben läuft in der Ich-Ansicht ein Kompassband über die ganze Breite, im
 Panel-Stil (gleicher Hintergrund, Blur, Rand unten). N trägt die
 Akzentfarbe, die anderen Richtungen die Textfarbe, eine kleine Marke in

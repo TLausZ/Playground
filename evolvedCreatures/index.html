@@ -46,6 +46,9 @@
   #ptoggle:hover, #ntoggle:hover { background: var(--ink); color: var(--surface); }
   #ptoggle:focus-visible, #ntoggle:focus-visible { outline: 2px solid var(--best); outline-offset: 2px; }
   #ntoggle { right: auto; left: 12px; }
+  #play { position: absolute; top: 12px; right: 49px; z-index: 2; height: 29px; padding: 0 10px; border: 1px solid var(--ink-2); border-radius: 4px; background: var(--surface); color: var(--ink); font: 13px/27px system-ui, sans-serif; cursor: pointer; }
+  #play:hover, #play[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+  #play:focus-visible { outline: 2px solid var(--best); outline-offset: 2px; }
   #viewhelp { position: absolute; left: 12px; bottom: 12px; z-index: 2; }
   #viewhelp .help { width: 29px; height: 29px; margin: 0; border-radius: 4px; background: var(--surface); color: var(--ink); font: 15px/27px system-ui, sans-serif; }
   #panel[hidden], #netpanel[hidden], #ntoggle[hidden] { display: none; }
@@ -187,7 +190,7 @@
   <header><h1 data-help="Each limb type has its own small network, and every limb of that type runs a copy. Circles show the live values of the first such limb of the champion. Inputs on the left: its own joint angle, the angle of its parent joint, ground contact, the tilt of the body, the rhythm and a constant bias. Then three neurons, each with a loop to itself, and the target angle on the right. Lines are weights, dark for positive, dashed red for negative, thicker for stronger. The grey dashed line is the rhythm passed straight to the target.">Network</h1></header>
   <div id="nets"></div>
 </aside>
-<main id="view"><span id="viewhelp" data-help="Drag to orbit the camera, scroll to zoom. Keys: W A S D move the view, R resets it, H shows or hides the panels, Space pauses."></span><button id="ntoggle" type="button" title="Show or hide the network" aria-controls="netpanel" aria-expanded="true">&lsaquo;</button><button id="ptoggle" type="button" title="Show or hide the dashboard" aria-controls="panel" aria-expanded="true">&rsaquo;</button></main>
+<main id="view"><span id="viewhelp" data-help="Drag to orbit the camera, scroll to zoom. Keys: W A S D move the view, R resets it, H shows or hides the panels, Space pauses. In self play W A S D or the arrow keys steer your copy of the champion: W walks, S walks backwards, Shift doubles the pace, A and D turn, R starts over; Escape ends it."></span><button id="play" type="button" aria-pressed="false">Self play</button><button id="ntoggle" type="button" title="Show or hide the network" aria-controls="netpanel" aria-expanded="true">&lsaquo;</button><button id="ptoggle" type="button" title="Show or hide the dashboard" aria-controls="panel" aria-expanded="true">&rsaquo;</button></main>
 <aside id="panel" aria-label="Simulation dashboard">
   <header><h1>Evolved Creatures</h1><span class="btns"><button id="pause" class="btn" type="button" aria-pressed="false">Pause</button><button id="restart" class="btn" type="button">Restart</button></span></header>
   <p id="statusline"><span id="status">loading MuJoCo (11 MB) ...</span></p>
@@ -796,7 +799,8 @@ function advance(c, n) {
   if (c.late && c.step % 50 === 0 && c.data.subtree_com[3] >= COURSE_XML.ballsFrom) addBalls(c);
   const d = c.data, ctrl = d.ctrl, q = d.qpos, gx = d.geom_xpos, gm = d.geom_xmat, rm = d.xmat, J = c.joints.length;
   for (; n > 0; n--, c.step++) {
-    const t = (c.step - N0) * DT;
+    // Self play: c.tempo (nur in der Anzeige gesetzt) treibt eine eigene Uhr, 1 vorwärts, -1 rückwärts, 0 hält still.
+    const t = c.tempo === undefined ? (c.step - N0) * DT : (c.time += c.tempo * DT);
     for (let i = 0; i < J; i++) {
       const j = c.joints[i];
       let osc;
@@ -1337,13 +1341,55 @@ function highlight(index) {
   for (const r of race) for (const m of r.meshes) m.children[0].visible = r.index === index;
 }
 
-function startRace() {
-  for (const r of race) {
-    free(r.c);
-    scene.remove(r.group);
-    r.meshes.forEach(m => { m.geometry.dispose(); m.children[0].geometry.dispose(); });
-    r.tag.remove();
+function drop(r) {
+  free(r.c);
+  scene.remove(r.group);
+  r.meshes.forEach(m => { m.geometry.dispose(); m.children[0].geometry.dispose(); });
+  r.tag.remove();
+}
+
+// ---- Self play: eine Kopie des Champions in eigener Simulation, unabhängig von Rennen und Evolution.
+// W läuft vorwärts (Rhythmus an), S rückwärts (Rhythmus umgekehrt), ohne Taste hält der Rhythmus still.
+// A und D drehen den Körper um die Hochachse, geregelt auf eine Drehrate.
+// Am Bahnrand explodiert die Figur wie die anderen und steht nach 3 s neu am Start.
+let player = null;
+function startPlay() {
+  if (player) drop(player);
+  player = spawn(champion ?? { g: islands[0].pop[0].g, net: S.net }, 0, 0);
+  player.tag.textContent = 'you';
+  player.tw = player.tag.offsetWidth;
+  player.c.tempo = 0; player.c.time = 0;
+  $('play').setAttribute('aria-pressed', 'true');
+}
+function stopPlay() {
+  if (player) drop(player);
+  player = null;
+  $('play').setAttribute('aria-pressed', 'false');
+}
+$('play').addEventListener('click', () => { player ? stopPlay() : startPlay(); $('play').blur(); });
+const on = k => held.has(k) || tapped.has(k);
+function steerPlayer(steps) {
+  const c = player.c;
+  const goal = (on('w') ? 1 : on('s') ? -1 : 0) * (shift ? 2 : 1);   // Shift: doppeltes Tempo
+  c.tempo += (goal - c.tempo) * Math.min(1, steps * DT * 4);   // weich anfahren und anhalten
+  const turn = on('a') ? 1.5 : on('d') ? -1.5 : null;          // rad/s, links positiv
+  tapped.clear();
+  for (let n = steps; n > 0;) {
+    // Drehen: in jedem Schritt die Drehrate der Wurzel um die Welt-Hochachse zu einem Drittel aufs Ziel ziehen.
+    // Ein Drehmoment für ein ganzes Frame schaukelte sich auf, ein Schub pro Frame frass die Bodenreibung.
+    // qvel[3..5] ist lokal, die Welt-Hochachse lokal ist die dritte Zeile von xmat.
+    const k = turn === null ? Math.min(n, 50 - c.step % 50) : 1;
+    if (turn !== null) {
+      const d = c.data, dw = (turn - d.cvel[6 + 2]) / 3;
+      for (let a = 0; a < 3; a++) d.qvel[3 + a] += dw * d.xmat[15 + a];
+    }
+    advance(c, k); n -= k;
+    if (S.course && c.step % 50 === 0 && Math.abs(c.data.subtree_com[4]) > COURSE.W) { boom(player); return; }   // c.data frisch: addBalls ersetzt es
   }
+}
+
+function startRace() {
+  for (const r of race) drop(r);
   const lead = champion ?? { g: islands[0].pop[0].g };
   const old = ghosts.filter(g => g.generation !== lead.generation).reverse();   // neuester zuerst
   // Eine gespeicherte Kreatur läuft mit dem Aussehen des jüngsten Ghosts mit, mit ihren eigenen
@@ -1415,6 +1461,29 @@ function drawEnds() {
   g.insertAdjacentHTML('beforeend', ENDS.slice(from).map(([x, y, k]) => `<circle cx="${TX(x).toFixed(1)}" cy="${TY(y).toFixed(1)}" r="1.2" style="${END_STYLE[k]}"/>`).join(''));
   while (g.childElementCount > ENDS.length) g.firstChild.remove();
   lastEnd = ENDS.at(-1);
+}
+
+// Wer die Bahn seitlich verlässt, explodiert: Jedes Glied fliegt vom Schwerpunkt weg, dreht sich und springt
+// auf dem Boden (z = 0) aus. Nur in der Anzeige, die Physik der Kreatur steht still.
+// ponytail: Teile prallen nur am flachen Boden ab, nicht an Hindernissen; ausserhalb der Bahn gibt es keine.
+const BOOM_Q = new THREE.Quaternion(), BOOM_E = new THREE.Euler(), BOOM_S = new THREE.Vector3(1, 1, 1);
+function boom(r) {
+  const d = r.c.data, c = new THREE.Vector3(d.subtree_com[3], d.subtree_com[4], d.subtree_com[5]);
+  r.boom = r.meshes.map((mesh, n) => {
+    const i = n + 1, p = new THREE.Vector3(d.geom_xpos[i * 3], d.geom_xpos[i * 3 + 1], d.geom_xpos[i * 3 + 2]);
+    const v = p.clone().sub(c).normalize().multiplyScalar(2 + Math.random() * 3);
+    v.x += Math.random() - 0.5; v.y += Math.random() - 0.5; v.z += 3 + Math.random() * 3;
+    const w = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(25);
+    return { p, v, w, q: new THREE.Quaternion().setFromRotationMatrix(mesh.matrix) };
+  });
+  r.boom.t = 0;   // Sekunden seit der Explosion: das Rennen startet frühestens nach 3 s neu
+}
+function fly(b, mesh, dt) {
+  b.v.z -= 9.81 * dt;
+  b.p.addScaledVector(b.v, dt);
+  if (b.p.z < 0.04 && b.v.z < 0) { b.p.z = 0.04; b.v.z *= -0.4; b.v.x *= 0.7; b.v.y *= 0.7; b.w.multiplyScalar(0.7); }
+  b.q.premultiply(BOOM_Q.setFromEuler(BOOM_E.set(b.w.x * dt, b.w.y * dt, b.w.z * dt)));
+  mesh.matrix.compose(b.p, b.q, BOOM_S);
 }
 
 // Schwerpunkt in gedrehten Koordinaten (Laufrichtung = +x).
@@ -1788,10 +1857,13 @@ function drawTiles() {
 // zurück, H klappt die Panels, Leertaste pausiert. Nicht in Feldern und auf Knöpfen, sonst
 // löste die Leertaste dort zusätzlich einen Klick aus.
 const held = new Set(), tapped = new Set();   // tapped: kurz gedrückt, wirkt einmal
+const ARROWS = { ArrowUp: 'w', ArrowLeft: 'a', ArrowDown: 's', ArrowRight: 'd' };   // nur in Self play
 addEventListener('keydown', e => {
   if (startDlg.open || e.metaKey || e.ctrlKey || e.altKey || /^(input|textarea|select|button|summary)$/i.test(e.target.tagName)) return;
-  const k = e.key.toLowerCase();
-  if ('wasd'.includes(k) && k.length === 1) { held.add(k); tapped.add(k); return; }
+  const k = ARROWS[e.key] ?? e.key.toLowerCase();
+  if (player && e.key === 'Escape') { stopPlay(); return; }
+  if ('wasd'.includes(k) && k.length === 1 && (player || !ARROWS[e.key])) { e.preventDefault(); held.add(k); tapped.add(k); return; }
+  if (k === 'r' && player) { startPlay(); return; }   // neu aufstellen, etwa nach einem Sturz
   if (k === 'r') { pan.set(0, 0, 0); camera.position.copy(focus).add(CAMERA0); return; }
   if (k === 'h') {
     const open = $('panel').hidden && (!S.net || $('netpanel').hidden);
@@ -1801,11 +1873,12 @@ addEventListener('keydown', e => {
   }
   if (k === ' ') { e.preventDefault(); $('pause').click(); }
 });
-addEventListener('keyup', e => held.delete(e.key.toLowerCase()));
-addEventListener('blur', () => held.clear());   // Fensterwechsel: sonst bliebe eine Taste hängen
+addEventListener('keyup', e => held.delete(ARROWS[e.key] ?? e.key.toLowerCase()));
+let shift = false;   // Shift gehalten: in Self play doppeltes Tempo
+for (const t of ['keydown', 'keyup']) addEventListener(t, e => { shift = e.shiftKey; });
+addEventListener('blur', () => { held.clear(); shift = false; });   // Fensterwechsel: sonst bliebe eine Taste hängen
 function steerCamera() {
-  if (!held.size && !tapped.size) return;
-  const on = k => held.has(k) || tapped.has(k);
+  if (player || (!held.size && !tapped.size)) return;   // in Self play steuern die Tasten die Figur
   tapped.clear();
   // W/S fahren in Blickrichtung flach über den Boden, A/D seitlich. Verschoben wird der Versatz `pan` zum
   // Champion: die Kamera folgt ihm weiter, nur mit Abstand, etwa um vor ihm aufs nächste Hindernis zu schauen.
@@ -2061,7 +2134,7 @@ function frame(now) {
   // Neu aufstellen: Durchlauf um, keine Figur läuft mehr, oder es gibt einen neuen Champion und das Rennen
   // ist mindestens 15 s alt. Ohne die Frist sähe man am Anfang eines Laufs nur Starts. Hat die gezeigte
   // Kreatur auf dem Parcours das erste Hindernis hinter sich, läuft sie zu Ende.
-  const restarted = race.every(r => r.out || r.c.step >= N) || (champion && race[0].info !== champion && race[0].c.step >= 15 / DT
+  const restarted = race.every(r => (r.out && !(r.boom && r.boom.t < 3)) || r.c.step >= N) || (champion && race[0].info !== champion && race[0].c.step >= 15 / DT
     && !(S.course && race[0].c.data.subtree_com[3] > COURSE.legs[0].x1));
   if (restarted) { reach = race[0].c.data.subtree_com[3]; startRace(); }
   const steps = paused || startDlg.open ? 0 : Math.min(10, Math.round((now - last) / 1000 / DT), N - race[0].c.step);
@@ -2075,15 +2148,20 @@ function frame(now) {
       advance(r.c, k); n -= k;
       if (S.course && r.c.step >= N0 && r.c.step % 50 === 0 && courseCheck(r.job ??= {}, r.c.data.subtree_com[3], r.c.data.subtree_com[4], r.c.step)) {
         r.out = true;
-        if (!r.job.bonus) r.meshes.forEach((mesh, i) => { mesh.material = material(r.c.nodes[i], 3); mesh.castShadow = false; });
+        if (Math.abs(r.c.data.subtree_com[4]) > COURSE.W) boom(r);
+        else if (!r.job.bonus) r.meshes.forEach((mesh, i) => { mesh.material = material(r.c.nodes[i], 3); mesh.castShadow = false; });
       }
     }
     if (r.out) r.c.step += n;   // die Uhr läuft weiter, damit das Rennen neu startet
   }
+  if (player && !player.boom) steerPlayer(steps);
+  else if (player?.boom.t > 3) startPlay();
 
-  for (const r of race) {
+  const shown = player ? [...race, player] : race;
+  for (const r of shown) {
     const p = r.c.data.geom_xpos, m = r.c.data.geom_xmat;
     r.meshes.forEach((mesh, n) => {
+      if (r.boom) { if (!n) r.boom.t += steps * DT; return fly(r.boom[n], mesh, steps * DT); }
       const i = n + 1;
       mesh.matrix.set(
         m[i * 9], m[i * 9 + 1], m[i * 9 + 2], p[i * 3],
@@ -2092,11 +2170,12 @@ function frame(now) {
         0, 0, 0, 1);
     });
     // Solange das Modell noch keine Kugeln hat (late), liegen sie an ihrem Startplatz.
-    r.balls.forEach((m, k) => { const i = r.c.limbs + 1 + COURSE_XML.ballGeom + k, b = COURSE_XML.balls[k]; r.c.late ? m.position.set(b[0], b[1], b[2]) : m.position.set(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); });
-    if (S.course) { r.mark.setAttribute('x', TX(r.c.data.subtree_com[3]) - 3); r.mark.setAttribute('y', TY(r.c.data.subtree_com[4]) - 3); }
+    // In Self play zeigt die Bahn die Kugeln des Spielers, an die stösst er.
+    r.balls.forEach((m, k) => { m.visible = !player || r === player; const i = r.c.limbs + 1 + COURSE_XML.ballGeom + k, b = COURSE_XML.balls[k]; r.c.late ? m.position.set(b[0], b[1], b[2]) : m.position.set(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); });
+    if (S.course && r.mark) { r.mark.setAttribute('x', TX(r.c.data.subtree_com[3]) - 3); r.mark.setAttribute('y', TY(r.c.data.subtree_com[4]) - 3); }
   }
 
-  const [x, y] = com(race[0]);
+  const [x, y] = com(player ?? race[0]);   // in Self play folgt die Kamera dem Spieler
   camera.position.sub(focus);                       // Kamera wandert mit dem Ziel mit
   v3.set(x, y, 0.4).add(pan);
   if (restarted) focus.copy(v3); else focus.lerp(v3, 0.15);   // Champion in der Bildmitte; beim Neustart springen statt zurückfliegen
@@ -2113,7 +2192,7 @@ function frame(now) {
   // Schildchen über jeder Kreatur. Überdeckt eines ein bereits gesetztes, rutscht es nach oben;
   // der Champion kommt zuerst und bleibt an seinem Platz.
   const w = view.clientWidth, h = view.clientHeight, placed = [];
-  for (const r of race) {
+  for (const r of player ? [player, ...race] : race) {
     const [cx, cy, cz] = com(r);
     v3.set(cx, cy, cz + 0.6).project(camera);
     const { tw, th } = r, x = (v3.x + 1) / 2 * w - tw / 2;

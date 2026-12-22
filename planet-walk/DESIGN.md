@@ -66,6 +66,7 @@ Die Ich-Ansicht ist cel-shaded: Das Licht auf Land fällt in drei Stufen
 (Sand, Gras, Wald, Fels, Schnee), das Wasser zwei Flächen, Türkis zum Waten
 und Dunkelblau, wo man ertrinkt, die Kanten pixelscharf, Konturen und Küste tragen eine feine, fast schwarze
 Linie von einem Pixel, die in der Ferne im Dunst verschwindet. Die Karte von
-aussen bleibt weich schattiert wie in WFC Planet. Auf der Karte markiert ein roter Pfeil mit weissem Rand
+aussen bleibt weich schattiert wie in WFC Planet, nur das Wasser zeigt
+auch dort die zwei Zonen Türkis und Dunkelblau. Auf der Karte markiert ein roter Pfeil mit weissem Rand
 den Spieler und seine Blickrichtung, die einzige kräftige Farbe neben dem
 Planeten.

@@ -6,9 +6,19 @@ color:
     background: "#04060b"        # page and GL clear, near-black blue
     star: "rgb(217, 227, 255)"   # star points, cold white
     halo: "rgb(77, 133, 217)"    # atmosphere band, additive
-  sky:                           # walk view only
-    zenith: [0.30, 0.52, 0.85]   # same blue as the halo
-    horizon: [0.70, 0.80, 0.90]  # also the fog colour
+  sky:                           # walk view only, mixed by the sun's elevation
+    zenith: [0.30, 0.52, 0.85]   # day, same blue as the halo
+    horizon: [0.70, 0.80, 0.90]  # day, also the fog colour
+    dusk-zenith: [0.18, 0.24, 0.45]
+    dusk-horizon: [0.86, 0.58, 0.40]
+    night-zenith: [0.01, 0.015, 0.05]
+    night-horizon: [0.04, 0.06, 0.12]
+    sun-disc: [1.0, 0.95, 0.82]
+    sun-glow: [1.0, 0.92, 0.75]  # orange [1.0, 0.50, 0.20] when the sun is low
+  light-dusk: [0.95, 0.55, 0.30] # key at sunset
+  light-moon: [0.22, 0.27, 0.42] # key at night, from the opposite of the sun
+  ambient-night: [0.07, 0.09, 0.16]
+  trail: [1.0, 0.84, 0.25]       # map trail dots
   marker: [0.95, 0.20, 0.15]     # player arrow on the map, white rim
   ink: [0.07, 0.09, 0.11]        # walk view outlines, 85% over the colour
   ui:
@@ -58,8 +68,17 @@ dauerhaft, weil er der Weg ins Spiel ist.
 In der Ich-Ansicht wird die Bühne zum Taghimmel: Zenit im Blau des
 Atmosphärenrings, zum Horizont hin blass. Die Horizontfarbe ist zugleich der
 Dunst, in dem fernes Gelände verschwindet, darum gibt es keine harte Kante
-zwischen Land und Himmel. Die Sonne steht immer 40° über dem Horizont des
-Spielers; es gibt keine Nacht.
+zwischen Land und Himmel. Der Tag dreht durch: Morgensonne im Osten mit
+weissem Hof, abends ein oranger Hof um die tiefe Sonne und ein oranger
+Horizont, dann Dämmerung und eine dunkelblaue Nacht mit Sternen. Das Gelände
+bleibt nachts im schwachen bläulichen Mondlicht lesbar, Spielen soll auch
+nachts gehen.
+
+Oben läuft in der Ich-Ansicht ein Kompassband über die ganze Breite, im
+Panel-Stil (gleicher Hintergrund, Blur, Rand unten). N trägt die
+Akzentfarbe, die anderen Richtungen die Textfarbe, eine kleine Marke in
+Akzentfarbe zeigt die Blickrichtung. Die runden Knöpfe für Ton und «?» sitzen
+darunter. Auf der Karte zeigen gelbe Punkte den bisherigen Weg.
 
 Die Ich-Ansicht ist cel-shaded: Das Licht auf Land fällt in drei Stufen
 (Schatten, halb, voll), die Geländefarben sind klare Flächen ohne Verlauf

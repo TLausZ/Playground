@@ -784,6 +784,7 @@ const grassProg = compile(`
   attribute vec3 aBase;     // foot of the tuft on the ground, model space
   attribute vec3 aOff;      // corner offset from the foot, model space
   attribute vec2 aUV;       // atlas u, v from 0 at the foot to 1 at the tip
+  attribute vec3 aNrm;      // normal of the ground triangle the tuft stands on
   uniform mat3 uRot;
   uniform mat4 uProj;
   uniform vec3 uEye;
@@ -798,7 +799,7 @@ const grassProg = compile(`
     vec3 wind = vec3(sin(ph), sin(ph * 0.8 + 1.3), cos(ph * 1.1)) * 0.00022 * aUV.y;
     vec3 p = uRot * (aBase + (aOff + wind) * s - uEye);
     vUV = aUV;
-    vUp = uRot * normalize(aBase);
+    vUp = uRot * aNrm;
     vV = -p;
     gl_Position = uProj * vec4(p, 1.0);
   }
@@ -812,10 +813,14 @@ const grassProg = compile(`
   void main() {
     vec4 t = texture2D(uTex, vec2(vUV.x, 1.0 - vUV.y));
     if (t.a < 0.5) discard;
-    // Lit as the ground below it, in the same three cel steps.
+    // Lit with the normal of the ground below, in the same cel steps, so a
+    // tuft always sits in the same light step as its ground and the step
+    // edges follow the triangle edges instead of sweeping through the
+    // meadow with the sun. The shadow is softer than on the ground: blades
+    // catch light from the side, a full shadow made the meadow too dark.
     float lam = max(0.0, dot(normalize(vUp), normalize(uLight)));
     lam = 0.5 * step(0.35, lam) + 0.5 * step(0.78, lam);
-    vec3 col = t.rgb * (uAmb + uKey * lam);
+    vec3 col = t.rgb * (uAmb + uKey * (0.35 + 0.65 * lam));
     col = mix(col, uHorizon, 1.0 - exp(-length(vV) * uFog));
     gl_FragColor = vec4(col, uAlpha);
   }
@@ -1482,6 +1487,7 @@ function buildGrass() {
     // Steep triangles are rock in the shader; no grass there either.
     const n = norm(cross3([B[0] - A[0], B[1] - A[1], B[2] - A[2]], [C[0] - A[0], C[1] - A[1], C[2] - A[2]]));
     if ((1 - Math.abs(dot3(n, td))) * 2.4 - 0.12 > 0.32) continue;
+    const nUp = dot3(n, td) < 0 ? n.map((c) => -c) : n;   // facing out of the planet
     const rng = mulberry32((Math.imul(t, 2654435761) ^ seed) >>> 0);
     for (let i = 0; i < TUFTS_PER_TRI; i++) {
       let u = rng(), v = rng();
@@ -1503,7 +1509,7 @@ function buildGrass() {
       for (const q of [[t1[0] * ca + t2[0] * sa, t1[1] * ca + t2[1] * sa, t1[2] * ca + t2[2] * sa],
                        [t2[0] * ca - t1[0] * sa, t2[1] * ca - t1[1] * sa, t2[2] * ca - t1[2] * sa]]) {
         const corner = (side, top) => [q[0] * hw * side + up[0] * hgt * top, q[1] * hw * side + up[1] * hgt * top, q[2] * hw * side + up[2] * hgt * top];
-        const vert = (side, top) => out.push(...base, ...corner(side, top), side < 0 ? u0 : u1, top);
+        const vert = (side, top) => out.push(...base, ...corner(side, top), side < 0 ? u0 : u1, top, ...nUp);
         vert(-1, 0); vert(1, 0); vert(1, 1);
         vert(-1, 0); vert(1, 1); vert(-1, 1);
       }
@@ -1511,7 +1517,7 @@ function buildGrass() {
   }
   gl.bindBuffer(gl.ARRAY_BUFFER, bufGrass);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.DYNAMIC_DRAW);
-  grassVerts = out.length / 8;
+  grassVerts = out.length / 11;
   grassAt = p.slice();
 }
 
@@ -1957,11 +1963,13 @@ function frame(t) {
       const gp = (n) => gl.getUniformLocation(grassProg, n);
       const loc = (n) => gl.getAttribLocation(grassProg, n);
       gl.enableVertexAttribArray(loc('aBase'));
-      gl.vertexAttribPointer(loc('aBase'), 3, gl.FLOAT, false, 32, 0);
+      gl.vertexAttribPointer(loc('aBase'), 3, gl.FLOAT, false, 44, 0);
       gl.enableVertexAttribArray(loc('aOff'));
-      gl.vertexAttribPointer(loc('aOff'), 3, gl.FLOAT, false, 32, 12);
+      gl.vertexAttribPointer(loc('aOff'), 3, gl.FLOAT, false, 44, 12);
       gl.enableVertexAttribArray(loc('aUV'));
-      gl.vertexAttribPointer(loc('aUV'), 2, gl.FLOAT, false, 32, 24);
+      gl.vertexAttribPointer(loc('aUV'), 2, gl.FLOAT, false, 44, 24);
+      gl.enableVertexAttribArray(loc('aNrm'));
+      gl.vertexAttribPointer(loc('aNrm'), 3, gl.FLOAT, false, 44, 32);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, grassTex);
       gl.uniform1i(gp('uTex'), 0);

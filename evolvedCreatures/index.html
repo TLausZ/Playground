@@ -190,7 +190,7 @@
   <header><h1 data-help="Each limb type has its own small network, and every limb of that type runs a copy. Circles show the live values of the first such limb of the champion. Inputs on the left: its own joint angle, the angle of its parent joint, ground contact, the tilt of the body, the rhythm and a constant bias. Then three neurons, each with a loop to itself, and the target angle on the right. Lines are weights, dark for positive, dashed red for negative, thicker for stronger. The grey dashed line is the rhythm passed straight to the target.">Network</h1></header>
   <div id="nets"></div>
 </aside>
-<main id="view"><span id="viewhelp" data-help="Drag to orbit the camera, scroll to zoom. Keys: W A S D move the view, R resets it, H shows or hides the panels, Space pauses. In self play W A S D or the arrow keys steer your copy of the champion: W walks, S walks backwards, A and D turn; Escape ends it."></span><button id="play" type="button" aria-pressed="false">Self play</button><button id="ntoggle" type="button" title="Show or hide the network" aria-controls="netpanel" aria-expanded="true">&lsaquo;</button><button id="ptoggle" type="button" title="Show or hide the dashboard" aria-controls="panel" aria-expanded="true">&rsaquo;</button></main>
+<main id="view"><span id="viewhelp" data-help="Drag to orbit the camera, scroll to zoom. Keys: W A S D move the view, R resets it, H shows or hides the panels, Space pauses. In self play W A S D or the arrow keys steer your copy of the champion: W walks, S walks backwards, Shift doubles the pace, A and D turn, R starts over; Escape ends it."></span><button id="play" type="button" aria-pressed="false">Self play</button><button id="ntoggle" type="button" title="Show or hide the network" aria-controls="netpanel" aria-expanded="true">&lsaquo;</button><button id="ptoggle" type="button" title="Show or hide the dashboard" aria-controls="panel" aria-expanded="true">&rsaquo;</button></main>
 <aside id="panel" aria-label="Simulation dashboard">
   <header><h1>Evolved Creatures</h1><span class="btns"><button id="pause" class="btn" type="button" aria-pressed="false">Pause</button><button id="restart" class="btn" type="button">Restart</button></span></header>
   <p id="statusline"><span id="status">loading MuJoCo (11 MB) ...</span></p>
@@ -1370,7 +1370,7 @@ $('play').addEventListener('click', () => { player ? stopPlay() : startPlay(); $
 const on = k => held.has(k) || tapped.has(k);
 function steerPlayer(steps) {
   const c = player.c;
-  const goal = on('w') ? 1 : on('s') ? -1 : 0;
+  const goal = (on('w') ? 1 : on('s') ? -1 : 0) * (shift ? 2 : 1);   // Shift: doppeltes Tempo
   c.tempo += (goal - c.tempo) * Math.min(1, steps * DT * 4);   // weich anfahren und anhalten
   const turn = on('a') ? 1.5 : on('d') ? -1.5 : null;          // rad/s, links positiv
   tapped.clear();
@@ -1863,6 +1863,7 @@ addEventListener('keydown', e => {
   const k = ARROWS[e.key] ?? e.key.toLowerCase();
   if (player && e.key === 'Escape') { stopPlay(); return; }
   if ('wasd'.includes(k) && k.length === 1 && (player || !ARROWS[e.key])) { e.preventDefault(); held.add(k); tapped.add(k); return; }
+  if (k === 'r' && player) { startPlay(); return; }   // neu aufstellen, etwa nach einem Sturz
   if (k === 'r') { pan.set(0, 0, 0); camera.position.copy(focus).add(CAMERA0); return; }
   if (k === 'h') {
     const open = $('panel').hidden && (!S.net || $('netpanel').hidden);
@@ -1873,7 +1874,9 @@ addEventListener('keydown', e => {
   if (k === ' ') { e.preventDefault(); $('pause').click(); }
 });
 addEventListener('keyup', e => held.delete(ARROWS[e.key] ?? e.key.toLowerCase()));
-addEventListener('blur', () => held.clear());   // Fensterwechsel: sonst bliebe eine Taste hängen
+let shift = false;   // Shift gehalten: in Self play doppeltes Tempo
+for (const t of ['keydown', 'keyup']) addEventListener(t, e => { shift = e.shiftKey; });
+addEventListener('blur', () => { held.clear(); shift = false; });   // Fensterwechsel: sonst bliebe eine Taste hängen
 function steerCamera() {
   if (player || (!held.size && !tapped.size)) return;   // in Self play steuern die Tasten die Figur
   tapped.clear();

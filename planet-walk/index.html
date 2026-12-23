@@ -39,10 +39,10 @@
   .buttons button.on { background: rgba(159,216,255,0.24); border-color: var(--ui-accent); }
   #status { color: rgba(226,234,244,0.6); font-size: 12px; font-variant-numeric: tabular-nums; }
   #hint { margin-top: 6px; color: rgba(226,234,244,0.38); font-size: 11px; }
-  #bLand { width: 100%; margin-top: 2px; padding: 9px 0; border-radius: 9px; cursor: pointer;
+  #bLand, #bLand2 { flex: 1 1 0; margin-top: 2px; padding: 9px 0; border-radius: 9px; cursor: pointer;
     background: rgba(159,216,255,0.24); color: var(--ui-text);
     border: 1px solid var(--ui-accent); font-size: 13px; letter-spacing: 0.04em; }
-  #bLand:hover { background: rgba(159,216,255,0.34); }
+  #bLand:hover, #bLand2:hover { background: rgba(159,216,255,0.34); }
   #help, #sound { position: fixed; z-index: 11; top: 16px; right: 16px; width: 34px; height: 34px;
     border-radius: 50%; cursor: pointer; display: none; padding: 0;
     background: var(--ui-bg); color: var(--ui-accent); border: 1px solid var(--ui-border);
@@ -56,33 +56,51 @@
     padding: 12px 16px; border-radius: 14px; background: var(--ui-bg);
     border: 1px solid var(--ui-border); color: var(--ui-text); font-size: 13px; line-height: 1.7;
     -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  #keys .head { margin-top: 8px; color: rgba(226, 234, 244, 0.62); font-size: 12px; }
+  #held { margin-top: 6px; min-height: 1.7em; color: rgba(226, 234, 244, 0.62); font-size: 12px; }
   #keys b { color: var(--ui-accent); font-weight: 600; display: inline-block; min-width: 92px; }
-  #timer { position: fixed; z-index: 11; top: 44px; left: 16px; display: none;
+  #timer, #timer2 { position: fixed; z-index: 11; top: 44px; left: 16px; display: none;
     padding: 6px 12px; border-radius: 14px; background: var(--ui-bg);
     border: 1px solid var(--ui-border); color: var(--ui-text);
     font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums;
     -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-  #timer span { color: rgba(226, 234, 244, 0.62); font-weight: 400; font-size: 13px; }
+  #timer span, #timer2 span { color: rgba(226, 234, 244, 0.62); font-weight: 400; font-size: 13px; }
   body.walk #timer, body.map #timer { display: block; }
   /* On the map the panel holds the top left. */
   body.map #timer { top: 16px; left: 50%; transform: translateX(-50%); }
-  #summit { position: fixed; inset: 0; z-index: 12; display: none; pointer-events: none;
+  /* Two players: the screen splits down the middle, each half has its own
+     compass, timer and messages; the timers carry the player's colour. */
+  body.two.walk #timer2, body.two.map #timer2 { display: block; }
+  body.two #timer { border-color: rgba(232, 57, 47, 0.85); }
+  body.two #timer2 { border-color: rgba(64, 120, 235, 0.85); left: calc(50% + 16px); }
+  body.two.map #timer { transform: translateX(calc(-100% - 4px)); }
+  body.two.map #timer2 { top: 16px; left: 50%; transform: translateX(4px); }
+  body.two #summit, body.two #drown { right: 50%; }
+  body.two #summit2, body.two #drown2 { left: 50%; }
+  #split { position: fixed; z-index: 10; top: 0; bottom: 0; left: calc(50% - 1px); width: 2px;
+    display: none; pointer-events: none; background: rgba(10, 14, 22, 0.9); }
+  body.two.walk #split { display: block; }
+  .lands { display: flex; gap: 6px; }
+  #summit, #summit2 { position: fixed; inset: 0; z-index: 12; display: none; pointer-events: none;
     flex-direction: column; align-items: center; justify-content: center;
     color: #fff; font-size: 44px; font-weight: 700; letter-spacing: 0.04em;
     text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45); }
-  #summit div { font-size: 22px; font-weight: 600; margin-top: 6px; }
-  #drown { position: fixed; inset: 0; z-index: 12; display: none; pointer-events: none;
+  #summit div, #summit2 div { font-size: 22px; font-weight: 600; margin-top: 6px; }
+  #drown, #drown2 { position: fixed; inset: 0; z-index: 12; display: none; pointer-events: none;
     align-items: center; justify-content: center;
     background: rgba(18, 70, 130, 0.62); color: #fff;
     font-size: 44px; font-weight: 700; letter-spacing: 0.04em; }
   /* The compass: a strip across the whole top of the walk view. */
-  #compass { position: fixed; z-index: 10; top: 0; left: 0; width: 100%; height: 30px;
+  #compass, #compass2 { position: fixed; z-index: 10; top: 0; left: 0; width: 100%; height: 30px;
     display: none; pointer-events: none; background: var(--ui-bg);
     border-bottom: 1px solid var(--ui-border);
     -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
   body.walk #panel { display: none; }
   body.walk #help, body.map #help, body.walk #sound, body.map #sound { display: block; }
   body.walk #compass { display: block; }
+  body.two #compass { width: 50%; }
+  #compass2 { left: 50%; width: 50%; }
+  body.two.walk #compass2 { display: block; }
   body.walk #help, body.walk #sound { top: 44px; }
   body.walk #keys { top: 86px; }
 </style>
@@ -98,11 +116,13 @@
     <button id="bFinish">Finish</button>
     <button id="bNew">New</button>
   </div>
-  <button id="bLand">Land</button>
+  <div class="lands"><button id="bLand">Land</button><button id="bLand2">2 Players</button></div>
   <div id="status"></div>
   <div id="hint">drag to turn &middot; wheel to zoom</div>
 </div>
 <canvas id="compass"></canvas>
+<canvas id="compass2"></canvas>
+<div id="split"></div>
 <button id="sound" aria-label="sound on or off"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="currentColor" stroke="none"/><path class="waves" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.5 6.5 0 0 1 0 9"/><path class="slash" d="M10.5 5.5l4 5M14.5 5.5l-4 5"/></svg></button>
 <button id="help">?</button>
 <div id="keys">
@@ -114,10 +134,19 @@
   <div><b>two fingers</b>look around</div>
   <div><b>click</b>look with the trackpad, Esc to stop</div>
   <div><b>M</b>map</div>
+  <div class="head">2 players</div>
+  <div><b>W A S D</b>left player</div>
+  <div><b>arrows</b>right player</div>
+  <div><b>shift</b>left or right shift</div>
+  <div><b>E / enter</b>jump</div>
+  <div id="held"></div>
 </div>
 <div id="drown">You drowned!</div>
+<div id="drown2">You drowned!</div>
 <div id="timer"></div>
+<div id="timer2"></div>
 <div id="summit"></div>
+<div id="summit2"></div>
 <script>
 'use strict';
 
@@ -772,7 +801,6 @@ const markProg = compile(`
   }
 `);
 const bufMark = gl.createBuffer();
-const bufTrail = gl.createBuffer();
 
 /* ------------------------------------------------------------------
  * Grass and flowers, walk view only: tufts of two crossed upright quads
@@ -825,7 +853,6 @@ const grassProg = compile(`
     gl_FragColor = vec4(col, uAlpha);
   }
 `);
-const bufGrass = gl.createBuffer();
 const grassTex = gl.createTexture();
 const ATLAS = 5;             // tiles: grass, dark grass, white, red and blue flower
 {
@@ -1087,6 +1114,7 @@ let yaw = 0.6, pitch = -0.25, dist = 4.2, spin = 0.0016;
 let W = 0, H = 0, dpr = 1;
 const proj = new Float32Array(16);
 const walkProj = new Float32Array(16);
+const walkProjHalf = new Float32Array(16);   // one half of the split screen
 const WALK_TAN = Math.tan(0.62);          // ~70 degree vertical fov
 const WALK_NEAR = 0.0004, WALK_FAR = 3;
 function perspective(out, f, aspect, near, far) {
@@ -1107,6 +1135,7 @@ function resize() {
   // The near plane has to sit well inside the eye height, or the ground
   // right in front of the feet gets clipped away.
   perspective(walkProj, 1 / WALK_TAN, W / H, WALK_NEAR, WALK_FAR);
+  perspective(walkProjHalf, 1 / WALK_TAN, W / 2 / H, WALK_NEAR, WALK_FAR);
   resizeScene();
 }
 window.addEventListener('resize', resize);
@@ -1157,9 +1186,11 @@ function newPlanet(newSeed) {
   setMode('build');
   spawnSpots = [];
   game.flag = null;
-  if (ui.summit) ui.summit.style.display = 'none';
-  trailN = 0;
-  trailDirty = true;
+  for (const P of players) {
+    P.ui.summit.style.display = 'none';
+    P.trailN = 0;
+    P.trailDirty = true;
+  }
   resetSolver(newSeed);
   bakeNoise();
   computeTargets();
@@ -1205,8 +1236,25 @@ const SUN = [-0.42, 0.55, 0.72];
 const JUMP_V = 0.045;        // take-off speed, radius units per second
 const GRAVITY = 0.15;        // peak about 0.007 above the ground, 0.6 s in the air
 // r is the ground radius under the feet, alt the radius of the feet
-// themselves; they differ only in the air.
-const player = { p: [0, 1, 0], f: [0, 0, -1], look: 0, r: 1, alt: 1, vy: 0, eye: EYE, h: 1, dead: 0 };
+// themselves; they differ only in the air. Everything that belongs to one
+// player lives in its object: trail, grass round it, timer and its own
+// compass and messages. The functions below work on `player`, which the
+// frame loop points at each player in turn; one player is players[0].
+function makePlayer(i) {
+  const id = (name) => document.getElementById(name + (i ? '2' : ''));
+  const compass = id('compass');
+  return {
+    idx: i, p: [0, 1, 0], f: [0, 0, -1], look: 0, r: 1, alt: 1, vy: 0, eye: EYE, h: 1, dead: 0,
+    jumpQueued: false, stride: 0, done: 0, summitUntil: 0,
+    trail: new Float32Array(TRAIL_MAX * 3), trailN: 0, trailDirty: false, trailLast: [0, 0, 0], bufTrail: gl.createBuffer(),
+    grassAt: null, grassVerts: 0, bufGrass: gl.createBuffer(),
+    ui: { drown: id('drown'), timer: id('timer'), summit: id('summit'), compass, cctx: compass.getContext('2d') },
+  };
+}
+const players = [];
+let player = null;
+let twoP = false;
+const active = () => twoP ? players : players.slice(0, 1);
 let mode = 'build';          // build: grow the planet, walk: first person, map: outside view
 
 const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]); v[0] /= l; v[1] /= l; v[2] /= l; return v; };
@@ -1281,7 +1329,9 @@ function spawn() {
   const a = Math.abs(player.p[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
   const k = dot3(a, player.p);
   player.f = norm([a[0] - k * player.p[0], a[1] - k * player.p[1], a[2] - k * player.p[2]]);
-  player.look = 0;
+  // Two players cannot look up and down without a pointer each: their
+  // view stays tilted a little down, at the ground ahead.
+  player.look = twoP ? -0.12 : 0;
   player.dead = 0;
   player.r = player.alt = groundAt(player.p)[0];
   player.vy = 0;
@@ -1290,11 +1340,13 @@ function spawn() {
   // Self-check: straight above a vertex the ground is that vertex.
   console.assert(Math.abs(player.r - Math.hypot(posArr[v * 3], posArr[v * 3 + 1], posArr[v * 3 + 2])) < 1e-5,
     'groundAt misses the mesh');
-  ui.drown.style.display = 'none';
+  player.ui.drown.style.display = 'none';
 }
 
-function land() {
+function land(two) {
   document.activeElement.blur();
+  twoP = two;
+  document.body.classList.toggle('two', two);
   initAudio();
   if (settled < nCells) finishAll();
   // Skip the morph: the ground has to be final before anyone stands on it.
@@ -1303,8 +1355,22 @@ function land() {
   geoDirty = false;
   bakeTriDirs();
   placeFlag();
+  player = players[0];
   spawn();
-  morningAt(player.p);
+  if (two) {
+    // Both start side by side on the same spot, a step apart.
+    const A = players[0];
+    player = players[1];
+    spawn();
+    const q = cross3(A.f, A.p);
+    player.p = norm(A.p.map((c, k) => c + q[k] * 0.004));
+    const k = dot3(A.f, player.p);
+    player.f = norm(A.f.map((c, j) => c - k * player.p[j]));
+    player.r = player.alt = groundAt(player.p)[0];
+    player = A;
+  }
+  for (const P of players) { P.done = 0; P.summitUntil = 0; P.ui.summit.style.display = 'none'; }
+  morningAt(players[0].p);
   setMode('walk');
 }
 
@@ -1330,7 +1396,18 @@ function turn(a) {
 function lookBy(a) { player.look = Math.max(-1.3, Math.min(1.3, player.look + a)); }
 
 const keys = new Set();
-let jumpQueued = false;
+// Keys per player. Alone, both sets work and Space jumps; two players each
+// get one half of the keyboard. Space is left out then: it sits under both.
+const SOLO = { fwd: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'] };
+const DUO = [
+  { fwd: ['KeyW'], back: ['KeyS'], left: ['KeyA'], right: ['KeyD'], run: ['ShiftLeft'], jump: ['KeyE'] },
+  { fwd: ['ArrowUp'], back: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], run: ['ShiftRight'], jump: ['Enter'] },
+];
+const ctlOf = (P) => twoP ? DUO[P.idx] : SOLO;
+// The keys held right now, in the help popover: shows whether this
+// keyboard reports all of them when both players press at once.
+const keyName = (c) => c.replace(/^Key/, '').replace(/^Arrow/, '').replace(/Left$|Right$/, (m) => ' ' + m.toLowerCase());
+function showHeld() { ui.held.textContent = keys.size ? 'held: ' + [...keys].map(keyName).join(', ') : ''; }
 window.addEventListener('keydown', (e) => {
   initAudio();
   if (e.code === 'KeyM' && !e.repeat) {
@@ -1338,21 +1415,22 @@ window.addEventListener('keydown', (e) => {
     else if (mode === 'map') setMode('walk');
     return;
   }
-  // Space must not reach a focused button, or it would press Land again.
-  if (e.code === 'Space') {
-    e.preventDefault();
-    // Remembered until the next frame: a quick tap can go down and up
-    // between two frames and would otherwise never be seen as held.
-    jumpQueued = true;
-  }
+  // Space and Enter must not reach a focused button, or they would press
+  // Land again.
+  if (e.code === 'Space' || (e.code === 'Enter' && mode !== 'build')) e.preventDefault();
+  // Remembered until the next frame: a quick tap can go down and up
+  // between two frames and would otherwise never be seen as held.
+  for (const P of active()) if (ctlOf(P).jump.includes(e.code)) P.jumpQueued = true;
   keys.add(e.code);
+  showHeld();
 });
 window.addEventListener('keyup', (e) => {
   if (e.code === 'Space') e.preventDefault();
   keys.delete(e.code);
+  showHeld();
 });
-window.addEventListener('blur', () => keys.clear());
-const held = (...codes) => codes.some((c) => keys.has(c));
+window.addEventListener('blur', () => { keys.clear(); showHeld(); });
+const held = (codes) => codes.some((c) => keys.has(c));
 
 function walk(dt) {
   if (player.dead > 0) {
@@ -1360,11 +1438,12 @@ function walk(dt) {
     if (player.dead <= 0) spawn();
     return;
   }
-  const t = (held('KeyD', 'ArrowRight') ? 1 : 0) - (held('KeyA', 'ArrowLeft') ? 1 : 0);
+  const c = ctlOf(player);
+  const t = (held(c.right) ? 1 : 0) - (held(c.left) ? 1 : 0);
   if (t) turn(t * TURN_SPEED * dt);
-  const m = (held('KeyW', 'ArrowUp') ? 1 : 0) - (held('KeyS', 'ArrowDown') ? 1 : 0);
+  const m = (held(c.fwd) ? 1 : 0) - (held(c.back) ? 1 : 0);
+  const run = held(c.run) ? RUN : 1;
   if (m) {
-    const run = held('ShiftLeft', 'ShiftRight') ? RUN : 1;
     // Wading is slower, but only with the feet in the water: a jump over
     // the shallows flies at full speed.
     const wade = player.h < 0 && player.alt <= player.r + 1e-9 ? WADE_SPEED : 1;
@@ -1378,8 +1457,8 @@ function walk(dt) {
   }
   const [r, h] = groundAt(player.p);
   const grounded = player.alt <= player.r + 1e-9;
-  if (grounded && (jumpQueued || held('Space'))) { player.vy = JUMP_V; play('jump'); }
-  jumpQueued = false;
+  if (grounded && (player.jumpQueued || held(c.jump))) { player.vy = JUMP_V; play('jump'); }
+  player.jumpQueued = false;
   player.alt += player.vy * dt;
   player.vy -= GRAVITY * dt;
   // Walking downhill keeps the feet on the ground instead of stepping off
@@ -1389,12 +1468,12 @@ function walk(dt) {
     player.vy = 0;
     // Deep water only drowns on touchdown, so a jump can clear a narrow
     // channel.
-    if (h < -DEEP) { player.dead = 1.6; ui.drown.style.display = 'flex'; play('drown'); }
-    else if (!grounded) { play(surfaceAt(h), 1.5); stride = 0; }   // landing
+    if (h < -DEEP) { player.dead = 1.6; player.ui.drown.style.display = 'flex'; play('drown'); }
+    else if (!grounded) { play(surfaceAt(h), 1.5); player.stride = 0; }   // landing
   }
   if (m && grounded) {
-    stride += Math.abs(m) * WALK_SPEED * dt * (held('ShiftLeft', 'ShiftRight') ? RUN : 1) * (h < 0 ? WADE_SPEED : 1);
-    if (stride > STRIDE) { stride = 0; play(surfaceAt(h)); }
+    player.stride += Math.abs(m) * WALK_SPEED * dt * run * (h < 0 ? WADE_SPEED : 1);
+    if (player.stride > STRIDE) { player.stride = 0; play(surfaceAt(h)); }
   }
   trailAdd();
   checkSummit(performance.now());
@@ -1454,15 +1533,14 @@ function daylight(e) {
 
 /* The trail: a point every few steps, drawn on the map as dots. */
 const TRAIL_MAX = 100000;    // ponytail: about 40 minutes of walking, then it stops growing; a ring buffer if that is too short
-const trail = new Float32Array(TRAIL_MAX * 3);
-let trailN = 0, trailDirty = false, trailLast = [0, 0, 0];
 function trailAdd() {
-  if (trailN >= TRAIL_MAX || (trailN && dot3(trailLast, player.p) > Math.cos(0.0025))) return;
-  const r = player.r + 0.003;
-  trail.set([player.p[0] * r, player.p[1] * r, player.p[2] * r], trailN * 3);
-  trailN++;
-  trailLast = player.p.slice();
-  trailDirty = true;
+  const P = player;
+  if (P.trailN >= TRAIL_MAX || (P.trailN && dot3(P.trailLast, P.p) > Math.cos(0.0025))) return;
+  const r = P.r + 0.003;
+  P.trail.set([P.p[0] * r, P.p[1] * r, P.p[2] * r], P.trailN * 3);
+  P.trailN++;
+  P.trailLast = P.p.slice();
+  P.trailDirty = true;
 }
 
 /* Grass placement. Each triangle near the player seeds its own random
@@ -1473,14 +1551,13 @@ const GRASS_REBUILD = 0.015; // rebuild after walking this far
 const TUFTS_PER_TRI = 22;
 const nTris = mesh.tris.length / 3;
 const triDir = new Float32Array(nTris * 3);
-let grassAt = null, grassVerts = 0;
 function bakeTriDirs() {
   for (let t = 0; t < nTris; t++) {
     const a = mesh.tris[t * 3] * 3, b = mesh.tris[t * 3 + 1] * 3, c = mesh.tris[t * 3 + 2] * 3;
     const d = norm([dirArr[a] + dirArr[b] + dirArr[c], dirArr[a + 1] + dirArr[b + 1] + dirArr[c + 1], dirArr[a + 2] + dirArr[b + 2] + dirArr[c + 2]]);
     triDir.set(d, t * 3);
   }
-  grassAt = null;
+  for (const P of players) P.grassAt = null;
 }
 function buildGrass() {
   const p = player.p, cosR = Math.cos(GRASS_R), P = posArr;
@@ -1523,10 +1600,10 @@ function buildGrass() {
       }
     }
   }
-  gl.bindBuffer(gl.ARRAY_BUFFER, bufGrass);
+  gl.bindBuffer(gl.ARRAY_BUFFER, player.bufGrass);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.DYNAMIC_DRAW);
-  grassVerts = out.length / 11;
-  grassAt = p.slice();
+  player.grassVerts = out.length / 11;
+  player.grassAt = p.slice();
 }
 
 /* ------------------------------------------------------------------
@@ -1569,6 +1646,15 @@ const SOUNDS = {
   jump: ['bandpass', 600, 0.5, 0.18, 0.25],
   drown: ['lowpass', 700, 0.5, 0.9, 1.2],
 };
+// Where a sound goes: with two players to the side of the player making
+// it, so each hears their own steps.
+function soundOut() {
+  if (!twoP || !audio.ctx.createStereoPanner) return audio.master;
+  const sp = audio.ctx.createStereoPanner();
+  sp.pan.value = player.idx ? 0.8 : -0.8;
+  sp.connect(audio.master);
+  return sp;
+}
 // The same height bands as the terrain colours in the shader.
 const surfaceAt = (h) => h < 0 ? 'water' : h < 0.06 ? 'sand' : h < 0.50 ? 'grass' : h < 0.75 ? 'rock' : 'snow';
 function play(kind, loud = 1) {
@@ -1587,24 +1673,22 @@ function play(kind, loud = 1) {
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(gain * loud, t + 0.008);
   g.gain.exponentialRampToValueAtTime(0.001, t + len);
-  src.connect(f).connect(g).connect(audio.master);
+  src.connect(f).connect(g).connect(soundOut());
   src.start(t, Math.random() * 1.5, len + 0.05);
 }
 const STRIDE = 0.02;         // radians walked per footstep, two a second at walking pace
-let stride = 0;
 
-// How close the nearest water is, 1 in it, 0 from 0.06 away; a full scan
-// of the mesh, so only every 15th frame.
+// How close the nearest water is to p, 1 in it, 0 from 0.06 away; a full
+// scan of the mesh, so only every 15th frame.
 let seaNear = 0, seaScan = 0;
-function scanSea() {
+function scanSea(p) {
   let best = -1;
-  const p = player.p;
   for (let v = 0; v < nVerts; v++) {
     if (shownH[v] >= 0) continue;
     const k = dirArr[v * 3] * p[0] + dirArr[v * 3 + 1] * p[1] + dirArr[v * 3 + 2] * p[2];
     if (k > best) best = k;
   }
-  seaNear = 1 - sstep(0, 0.06, Math.acos(Math.min(1, best)));
+  return 1 - sstep(0, 0.06, Math.acos(Math.min(1, best)));
 }
 
 /* ------------------------------------------------------------------
@@ -1614,7 +1698,7 @@ function scanSea() {
  * ------------------------------------------------------------------ */
 const FLAG_H = 0.014;        // pole height, taller than the eye so it shows over hills
 const FLAG_REACH = 0.006;    // radians from the flag that count as arrived
-const game = { flag: null, flagR: 1, start: 0, done: 0, best: 0, summitUntil: 0 };
+const game = { flag: null, flagR: 1, start: 0, best: 0 };
 const bestKey = () => 'planet-walk-best-' + seed;
 function placeFlag() {
   let top = 0;
@@ -1623,8 +1707,6 @@ function placeFlag() {
   game.flagR = Math.hypot(posArr[top * 3], posArr[top * 3 + 1], posArr[top * 3 + 2]);
   spawnSpots = reachableFrom(top);
   game.start = performance.now();
-  game.done = 0;
-  game.summitUntil = 0;
   // localStorage can refuse, for example in a private window; then there
   // is simply no best time.
   try { game.best = +localStorage.getItem(bestKey()) || 0; } catch (e) { game.best = 0; }
@@ -1659,24 +1741,29 @@ function reachableFrom(start) {
 }
 const clock = (ms) => { const sec = Math.floor(ms / 1000); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
 function checkSummit(now) {
-  if (!game.flag || game.done || player.dead > 0) return;
-  if (dot3(player.p, game.flag) < Math.cos(FLAG_REACH)) return;
-  game.done = now - game.start;
-  const record = !game.best || game.done < game.best;
+  const P = player;
+  if (!game.flag || P.done || P.dead > 0) return;
+  if (dot3(P.p, game.flag) < Math.cos(FLAG_REACH)) return;
+  P.done = now - game.start;
+  const first = twoP && !players.some((Q) => Q !== P && Q.done);
+  const record = !game.best || P.done < game.best;
   if (record) {
-    game.best = game.done;
-    try { localStorage.setItem(bestKey(), String(Math.round(game.done))); } catch (e) { /* no storage, no record */ }
+    game.best = P.done;
+    try { localStorage.setItem(bestKey(), String(Math.round(P.done))); } catch (e) { /* no storage, no record */ }
   }
-  ui.summit.innerHTML = 'Summit! ' + clock(game.done) + (record ? '<div>new best time</div>' : '<div>best ' + clock(game.best) + '</div>');
-  ui.summit.style.display = 'flex';
-  game.summitUntil = now + 4000;
+  const sub = first ? 'first!' : record ? 'new best time' : 'best ' + clock(game.best);
+  P.ui.summit.innerHTML = 'Summit! ' + clock(P.done) + '<div>' + sub + '</div>';
+  P.ui.summit.style.display = 'flex';
+  P.summitUntil = now + 4000;
   chime();
 }
 function updateTimer(now) {
   if (!game.flag) return;
-  const run = game.done || now - game.start;
-  ui.timer.innerHTML = clock(run) + (game.best ? ' <span>best ' + clock(game.best) + '</span>' : '');
-  if (game.summitUntil && now > game.summitUntil) { ui.summit.style.display = 'none'; game.summitUntil = 0; }
+  for (const P of active()) {
+    const run = P.done || now - game.start;
+    P.ui.timer.innerHTML = clock(run) + (game.best ? ' <span>best ' + clock(game.best) + '</span>' : '');
+    if (P.summitUntil && now > P.summitUntil) { P.ui.summit.style.display = 'none'; P.summitUntil = 0; }
+  }
 }
 // Pole as two crossed thin quads, cloth as a strip of six columns that
 // ripple more towards the free end. Rebuilt every frame, a few dozen
@@ -1702,7 +1789,7 @@ function flagGeometry(tSec) {
 // A short rising arpeggio for the summit.
 function chime() {
   if (!audio || muted) return;
-  const ctx = audio.ctx, t = ctx.currentTime;
+  const ctx = audio.ctx, t = ctx.currentTime, out = soundOut();
   [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = 'triangle';
@@ -1711,7 +1798,7 @@ function chime() {
     g.gain.setValueAtTime(0, s0);
     g.gain.linearRampToValueAtTime(0.35, s0 + 0.02);
     g.gain.exponentialRampToValueAtTime(0.001, s0 + (i === 3 ? 0.9 : 0.3));
-    o.connect(g).connect(audio.master);
+    o.connect(g).connect(out);
     o.start(s0);
     o.stop(s0 + 1);
   });
@@ -1720,8 +1807,6 @@ function chime() {
 /* The compass strip: half the horizon across the full width, a tick every
  * 15 degrees, a label every 45. North is the planet's pole, the axis the
  * sky turns round. */
-const compass = document.getElementById('compass');
-const cctx = compass.getContext('2d');
 const POINTS8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 function heading() {
   const p = player.p, f = player.f, k = p[1];
@@ -1732,6 +1817,7 @@ function heading() {
   return Math.atan2(dot3(f, e), dot3(f, n)) * 180 / Math.PI;
 }
 function drawCompass() {
+  const compass = player.ui.compass, cctx = player.ui.cctx;
   const w = compass.clientWidth, h = compass.clientHeight;
   if (compass.width !== Math.round(w * dpr)) { compass.width = Math.round(w * dpr); compass.height = Math.round(h * dpr); }
   cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1806,11 +1892,10 @@ function arrowAt(s) {
   return new Float32Array([...tip, ...left, ...notch, ...tip, ...notch, ...right]);
 }
 
-ui.drown = document.getElementById('drown');
-ui.timer = document.getElementById('timer');
-ui.summit = document.getElementById('summit');
 ui.keys = document.getElementById('keys');
-document.getElementById('bLand').addEventListener('click', land);
+ui.held = document.getElementById('held');
+document.getElementById('bLand').addEventListener('click', () => land(false));
+document.getElementById('bLand2').addEventListener('click', () => land(true));
 const soundBtn = document.getElementById('sound');
 soundBtn.addEventListener('click', () => {
   muted = !muted;
@@ -1830,13 +1915,13 @@ document.getElementById('help').addEventListener('click', () => {
 let dragging = false, lastX = 0, lastY = 0, idleAt = 0;
 canvas.addEventListener('pointerdown', (e) => {
   initAudio();
-  if (mode === 'walk') { canvas.requestPointerLock(); return; }
+  if (mode === 'walk') { if (!twoP) canvas.requestPointerLock(); return; }
   dragging = true; lastX = e.clientX; lastY = e.clientY;
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', (e) => {
   if (mode === 'walk') {
-    if (document.pointerLockElement !== canvas) return;
+    if (twoP || document.pointerLockElement !== canvas) return;
     turn(e.movementX * 0.0025);
     lookBy(-e.movementY * 0.0025);
     return;
@@ -1852,6 +1937,7 @@ canvas.addEventListener('pointerup', () => { dragging = false; });
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   if (mode === 'walk') {
+    if (twoP) return;     // the trackpad belongs to nobody in particular
     turn(e.deltaX * 0.004);
     lookBy(-e.deltaY * 0.004);
     return;
@@ -1870,7 +1956,8 @@ function frame(t) {
   lastT = t;
   if (mode === 'build' && !dragging && t > idleAt) yaw += spin;
   if (auto && t - lastAuto > 240 && settled < nCells) { lastAuto = t; growChunk(); }
-  if (mode === 'walk') walk(dt);
+  if (mode === 'walk') for (const P of active()) { player = P; walk(dt); }
+  player = players[0];
   updateTimer(performance.now());
   skyAngle += dt * Math.PI * 2 / DAY_LENGTH;
   const sun = sunDir();
@@ -1885,29 +1972,8 @@ function frame(t) {
   }
   if (moving || geoDirty) { rebuildGeometry(); geoDirty = false; }
 
-  let eye = ZERO, light, camDist = dist;
-  let amb = AMB_DAY, key = KEY_DAY, sky = null;
-  if (mode === 'walk') {
-    updateWalkRot();
-    const e = player.alt + player.eye;
-    eye = [player.p[0] * e, player.p[1] * e, player.p[2] * e];
-    camDist = 0;
-    sky = daylight(dot3(player.p, sun));
-    amb = sky.amb;
-    key = sky.key;
-    light = mulRot(sky.moon ? sun.map((c) => -c) : sun);
-    drawCompass();
-  } else {
-    updateRot();
-    // The map shows the real sun, so the night side is dark and the line
-    // between day and night moves across the planet. While the planet is
-    // still being built the light stays as in WFC Planet.
-    light = mode === 'map' ? mulRot(sun) : SUN;
-    if (mode === 'map') amb = [0.10, 0.12, 0.18];
-  }
-
   if (audio) {
-    if (mode !== 'build' && ++seaScan % 15 === 1) scanSea();
+    if (mode !== 'build' && ++seaScan % 15 === 1) seaNear = Math.max(...active().map((P) => scanSea(P.p)));
     // The surf swells and falls back every few seconds.
     const surf = mode === 'build' ? 0 : seaNear * 0.35 * (0.6 + 0.4 * Math.sin(t * 0.0013));
     audio.seaG.gain.setTargetAtTime(surf, audio.ctx.currentTime, 0.3);
@@ -1915,60 +1981,180 @@ function frame(t) {
 
   const outline = mode === 'walk' && !!depthExt;
   if (outline) gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFb);
+  gl.viewport(0, 0, canvas.width, canvas.height);
   gl.clearColor(0.016, 0.023, 0.043, 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  gl.disable(gl.DEPTH_TEST);
 
   if (mode === 'walk') {
-    gl.useProgram(skyProg);
-    gl.uniform1f(gl.getUniformLocation(skyProg, 'uAlpha'), outline ? 0 : 1);
-    bind(skyProg, 'aQuad', bufQuad, 2);
-    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uR'), cam.R);
-    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uU'), cam.U);
-    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uF'), cam.F);
-    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uUp'), player.p);
-    gl.uniform2f(gl.getUniformLocation(skyProg, 'uTan'), WALK_TAN * W / H, WALK_TAN);
-    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uHorizon'), sky.horizon);
-    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uZenith'), sky.zenith);
-    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uSun'), sun);
-    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uGlow'), sky.glow);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-
-    if (sky.stars > 0.01) {
-      // The stars turn with the sun: view rotation times the sky's turn
-      // about the poles, built column by column.
-      const c = Math.cos(skyAngle), s = Math.sin(skyAngle);
-      const starRot = new Float32Array([...mulRot([c, 0, s]), ...mulRot([0, 1, 0]), ...mulRot([-s, 0, c])]);
-      gl.enable(gl.BLEND);
-      // Add light, keep the alpha: the sky must stay "not land" for the outline.
-      gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
-      gl.useProgram(nightStarProg);
-      bind(nightStarProg, 'aStar', bufNightStar, 4);
-      gl.uniformMatrix3fv(gl.getUniformLocation(nightStarProg, 'uRot'), false, starRot);
-      gl.uniformMatrix4fv(gl.getUniformLocation(nightStarProg, 'uProj'), false, walkProj);
-      gl.uniform1f(gl.getUniformLocation(nightStarProg, 'uPx'), dpr);
-      gl.uniform1f(gl.getUniformLocation(nightStarProg, 'uNight'), sky.stars);
-      gl.drawArrays(gl.POINTS, 0, N_NIGHT_STARS);
-      gl.disable(gl.BLEND);
+    // Split screen: each player gets a vertical strip of the canvas with
+    // the scene seen from their eyes. One outline pass afterwards covers
+    // both strips.
+    const views = active(), vw = Math.round(canvas.width / views.length);
+    views.forEach((P, i) => {
+      player = P;
+      gl.viewport(i * vw, 0, i === views.length - 1 ? canvas.width - i * vw : vw, canvas.height);
+      drawWalk(t, sun, outline, views.length);
+    });
+    player = players[0];
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    if (outline) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.disable(gl.DEPTH_TEST);
+      gl.useProgram(outlineProg);
+      bind(outlineProg, 'aQuad', bufQuad, 2);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, sceneCol);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, sceneDepth);
+      gl.activeTexture(gl.TEXTURE0);
+      const ou = (n) => gl.getUniformLocation(outlineProg, n);
+      gl.uniform1i(ou('uCol'), 0);
+      gl.uniform1i(ou('uDepth'), 1);
+      // One CSS pixel wide, whatever the screen density.
+      gl.uniform2f(ou('uPx'), dpr / canvas.width, dpr / canvas.height);
+      gl.uniform2f(ou('uNF'), WALK_NEAR, WALK_FAR);
+      gl.uniform1f(ou('uFog'), 2.5);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
   } else {
-    // Stars and halo, additive, no depth.
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE);
-    gl.useProgram(starProg);
-    bind(starProg, 'aStar', bufStar, 3);
-    gl.drawArrays(gl.POINTS, 0, N_STARS);
-
-    gl.useProgram(haloProg);
-    bind(haloProg, 'aQuad', bufQuad, 2);
-    const f = 1 / Math.tan(0.30);
-    const rClipY = f / dist;                 // planet radius in clip units
-    gl.uniform2f(gl.getUniformLocation(haloProg, 'uScale'), rClipY / (W / H), rClipY);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    gl.disable(gl.BLEND);
+    drawOrbit(t, sun);
   }
 
-  // The planet.
+  requestAnimationFrame(frame);
+}
+
+// One first-person view of `player`, into the current viewport; n is how
+// many views share the screen.
+function drawWalk(t, sun, outline, n) {
+  updateWalkRot();
+  const e = player.alt + player.eye;
+  const eye = [player.p[0] * e, player.p[1] * e, player.p[2] * e];
+  const sky = daylight(dot3(player.p, sun));
+  const light = mulRot(sky.moon ? sun.map((c) => -c) : sun);
+  const projM = n === 2 ? walkProjHalf : walkProj;
+  drawCompass();
+
+  gl.disable(gl.DEPTH_TEST);
+  gl.useProgram(skyProg);
+  gl.uniform1f(gl.getUniformLocation(skyProg, 'uAlpha'), outline ? 0 : 1);
+  bind(skyProg, 'aQuad', bufQuad, 2);
+  gl.uniform3fv(gl.getUniformLocation(skyProg, 'uR'), cam.R);
+  gl.uniform3fv(gl.getUniformLocation(skyProg, 'uU'), cam.U);
+  gl.uniform3fv(gl.getUniformLocation(skyProg, 'uF'), cam.F);
+  gl.uniform3fv(gl.getUniformLocation(skyProg, 'uUp'), player.p);
+  gl.uniform2f(gl.getUniformLocation(skyProg, 'uTan'), WALK_TAN * W / n / H, WALK_TAN);
+  gl.uniform3fv(gl.getUniformLocation(skyProg, 'uHorizon'), sky.horizon);
+  gl.uniform3fv(gl.getUniformLocation(skyProg, 'uZenith'), sky.zenith);
+  gl.uniform3fv(gl.getUniformLocation(skyProg, 'uSun'), sun);
+  gl.uniform3fv(gl.getUniformLocation(skyProg, 'uGlow'), sky.glow);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  if (sky.stars > 0.01) {
+    // The stars turn with the sun: view rotation times the sky's turn
+    // about the poles, built column by column.
+    const c = Math.cos(skyAngle), s = Math.sin(skyAngle);
+    const starRot = new Float32Array([...mulRot([c, 0, s]), ...mulRot([0, 1, 0]), ...mulRot([-s, 0, c])]);
+    gl.enable(gl.BLEND);
+    // Add light, keep the alpha: the sky must stay "not land" for the outline.
+    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+    gl.useProgram(nightStarProg);
+    bind(nightStarProg, 'aStar', bufNightStar, 4);
+    gl.uniformMatrix3fv(gl.getUniformLocation(nightStarProg, 'uRot'), false, starRot);
+    gl.uniformMatrix4fv(gl.getUniformLocation(nightStarProg, 'uProj'), false, projM);
+    gl.uniform1f(gl.getUniformLocation(nightStarProg, 'uPx'), dpr);
+    gl.uniform1f(gl.getUniformLocation(nightStarProg, 'uNight'), sky.stars);
+    gl.drawArrays(gl.POINTS, 0, N_NIGHT_STARS);
+    gl.disable(gl.BLEND);
+  }
+  drawScene({ eye, camDist: 0, light, amb: sky.amb, key: sky.key, horizon: sky.horizon, projM, walk: true, outline }, t);
+}
+
+// The outside view: building the planet, or the map.
+function drawOrbit(t, sun) {
+  updateRot();
+  // The map shows the real sun, so the night side is dark and the line
+  // between day and night moves across the planet. While the planet is
+  // still being built the light stays as in WFC Planet.
+  const light = mode === 'map' ? mulRot(sun) : SUN;
+  const amb = mode === 'map' ? [0.10, 0.12, 0.18] : AMB_DAY;
+
+  // Stars and halo, additive, no depth.
+  gl.disable(gl.DEPTH_TEST);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE);
+  gl.useProgram(starProg);
+  bind(starProg, 'aStar', bufStar, 3);
+  gl.drawArrays(gl.POINTS, 0, N_STARS);
+  gl.useProgram(haloProg);
+  bind(haloProg, 'aQuad', bufQuad, 2);
+  const f = 1 / Math.tan(0.30);
+  const rClipY = f / dist;                 // planet radius in clip units
+  gl.uniform2f(gl.getUniformLocation(haloProg, 'uScale'), rClipY / (W / H), rClipY);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.disable(gl.BLEND);
+
+  drawScene({ eye: ZERO, camDist: dist, light, amb, key: KEY_DAY, horizon: SKY.horizon.day, projM: proj, walk: false, outline: false }, t);
+  if (mode !== 'map') return;
+
+  gl.useProgram(markProg);
+  const mu = (n) => gl.getUniformLocation(markProg, n);
+  gl.uniformMatrix3fv(mu('uRot'), false, rot);
+  gl.uniformMatrix4fv(mu('uProj'), false, proj);
+  gl.uniform1f(mu('uDist'), dist);
+  if (game.flag) {
+    // The flag as a red dot with a white ring; the real flag is a few
+    // pixels tall from out here. Depth-tested like the trail.
+    const r = game.flagR + FLAG_H;
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufMark);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(game.flag.map((c) => c * r)), gl.DYNAMIC_DRAW);
+    bind(markProg, 'aP', bufMark, 3);
+    gl.uniform1f(mu('uRound'), 1);
+    gl.uniform1f(mu('uSize'), 12 * dpr);
+    gl.uniform3f(mu('uCol'), 1, 1, 1);
+    gl.drawArrays(gl.POINTS, 0, 1);
+    gl.uniform1f(mu('uSize'), 8 * dpr);
+    gl.uniform3f(mu('uCol'), 0.91, 0.22, 0.18);
+    gl.drawArrays(gl.POINTS, 0, 1);
+  }
+  // The trails, with the depth test on so the far side hides them.
+  for (const P of active()) {
+    if (!P.trailN) continue;
+    gl.uniform1f(mu('uRound'), 1);
+    gl.uniform1f(mu('uSize'), 3 * dpr);
+    gl.uniform3fv(mu('uCol'), TRAIL_COL[P.idx]);
+    gl.bindBuffer(gl.ARRAY_BUFFER, P.bufTrail);
+    if (P.trailDirty) { gl.bufferData(gl.ARRAY_BUFFER, P.trail.subarray(0, P.trailN * 3), gl.DYNAMIC_DRAW); P.trailDirty = false; }
+    bind(markProg, 'aP', P.bufTrail, 3);
+    gl.drawArrays(gl.POINTS, 0, P.trailN);
+  }
+  // The players, always drawn on top so an arrow never hides in a valley:
+  // a white arrow, then a smaller one in the player's colour inside it.
+  gl.disable(gl.DEPTH_TEST);
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufMark);
+  gl.uniform1f(mu('uRound'), 0);
+  for (const P of active()) {
+    player = P;
+    gl.bufferData(gl.ARRAY_BUFFER, arrowAt(0.05), gl.DYNAMIC_DRAW);
+    bind(markProg, 'aP', bufMark, 3);
+    gl.uniform3f(mu('uCol'), 1, 1, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.bufferData(gl.ARRAY_BUFFER, arrowAt(0.032), gl.DYNAMIC_DRAW);
+    gl.uniform3fv(mu('uCol'), ARROW_COL[P.idx]);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+  player = players[0];
+}
+
+// Colours per player: arrow and trail on the map, the figure in the walk
+// view. Player 1 red, player 2 blue.
+const ARROW_COL = [[0.95, 0.20, 0.15], [0.22, 0.48, 0.96]];
+const TRAIL_COL = [[1.0, 0.84, 0.25], [0.55, 0.88, 1.0]];
+const FIG_COL = [[0.88, 0.24, 0.20], [0.22, 0.46, 0.92]];
+const SKIN = [0.96, 0.80, 0.64];
+
+// Planet, then in the walk view the grass round the player, the flag and
+// the other player's figure. o carries the camera and the light.
+function drawScene(o, t) {
   gl.enable(gl.DEPTH_TEST);
   gl.useProgram(planetProg);
   bind(planetProg, 'aPos', bufPos, 3);
@@ -1977,26 +2163,26 @@ function frame(t) {
   bind(planetProg, 'aH', bufH, 1);
   const pu = (n) => gl.getUniformLocation(planetProg, n);
   gl.uniformMatrix3fv(pu('uRot'), false, rot);
-  gl.uniformMatrix4fv(pu('uProj'), false, mode === 'walk' ? walkProj : proj);
-  gl.uniform1f(pu('uDist'), camDist);
-  gl.uniform3fv(pu('uEye'), eye);
-  gl.uniform3fv(pu('uLight'), light);
-  gl.uniform1f(pu('uRim'), mode === 'walk' ? 0 : 1);
-  gl.uniform1f(pu('uFog'), mode === 'walk' ? 2.5 : 0);
-  gl.uniform1f(pu('uToon'), outline ? 1 : 0);
+  gl.uniformMatrix4fv(pu('uProj'), false, o.projM);
+  gl.uniform1f(pu('uDist'), o.camDist);
+  gl.uniform3fv(pu('uEye'), o.eye);
+  gl.uniform3fv(pu('uLight'), o.light);
+  gl.uniform1f(pu('uRim'), o.walk ? 0 : 1);
+  gl.uniform1f(pu('uFog'), o.walk ? 2.5 : 0);
+  gl.uniform1f(pu('uToon'), o.outline ? 1 : 0);
   gl.uniform1f(pu('uZones'), mode === 'map' ? 1 : 0);
-  gl.uniform3fv(pu('uAmb'), amb);
-  gl.uniform3fv(pu('uKey'), key);
-  gl.uniform3fv(pu('uHorizon'), sky ? sky.horizon : SKY.horizon.day);
+  gl.uniform3fv(pu('uAmb'), o.amb);
+  gl.uniform3fv(pu('uKey'), o.key);
+  gl.uniform3fv(pu('uHorizon'), o.horizon);
   gl.uniform1f(pu('uT'), t * 0.001);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufIdx);
   gl.drawElements(gl.TRIANGLES, mesh.tris.length, gl.UNSIGNED_SHORT, 0);
 
-  if (mode === 'walk') {
-    if (!grassAt || dot3(grassAt, player.p) < Math.cos(GRASS_REBUILD)) buildGrass();
-    if (grassVerts) {
+  if (o.walk) {
+    if (!player.grassAt || dot3(player.grassAt, player.p) < Math.cos(GRASS_REBUILD)) buildGrass();
+    if (player.grassVerts) {
       gl.useProgram(grassProg);
-      gl.bindBuffer(gl.ARRAY_BUFFER, bufGrass);
+      gl.bindBuffer(gl.ARRAY_BUFFER, player.bufGrass);
       const gp = (n) => gl.getUniformLocation(grassProg, n);
       const loc = (n) => gl.getAttribLocation(grassProg, n);
       gl.enableVertexAttribArray(loc('aBase'));
@@ -2011,116 +2197,75 @@ function frame(t) {
       gl.bindTexture(gl.TEXTURE_2D, grassTex);
       gl.uniform1i(gp('uTex'), 0);
       gl.uniformMatrix3fv(gp('uRot'), false, rot);
-      gl.uniformMatrix4fv(gp('uProj'), false, walkProj);
-      gl.uniform3fv(gp('uEye'), eye);
+      gl.uniformMatrix4fv(gp('uProj'), false, o.projM);
+      gl.uniform3fv(gp('uEye'), o.eye);
       gl.uniform1f(gp('uT'), t * 0.001);
       gl.uniform1f(gp('uR'), GRASS_R);
-      gl.uniform3fv(gp('uLight'), light);
-      gl.uniform3fv(gp('uAmb'), amb);
-      gl.uniform3fv(gp('uKey'), key);
-      gl.uniform3fv(gp('uHorizon'), sky.horizon);
+      gl.uniform3fv(gp('uLight'), o.light);
+      gl.uniform3fv(gp('uAmb'), o.amb);
+      gl.uniform3fv(gp('uKey'), o.key);
+      gl.uniform3fv(gp('uHorizon'), o.horizon);
       gl.uniform1f(gp('uFog'), 2.5);
-      gl.uniform1f(gp('uAlpha'), outline ? 0.75 : 1);
-      gl.drawArrays(gl.TRIANGLES, 0, grassVerts);
+      gl.uniform1f(gp('uAlpha'), o.outline ? 0.75 : 1);
+      gl.drawArrays(gl.TRIANGLES, 0, player.grassVerts);
     }
   }
 
-  if (game.flag && mode !== 'build') {
+  if (mode === 'build') return;
+  gl.useProgram(flagProg);
+  const fp = (n) => gl.getUniformLocation(flagProg, n);
+  gl.uniformMatrix3fv(fp('uRot'), false, rot);
+  gl.uniformMatrix4fv(fp('uProj'), false, o.projM);
+  gl.uniform1f(fp('uDist'), o.camDist);
+  gl.uniform3fv(fp('uEye'), o.eye);
+  gl.uniform3fv(fp('uAmb'), o.amb);
+  gl.uniform3fv(fp('uKey'), o.key);
+  gl.uniform3fv(fp('uHorizon'), o.horizon);
+  gl.uniform1f(fp('uFog'), o.walk ? 2.5 : 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufFlag);
+  const flat = (arr, c) => {
+    gl.bufferData(gl.ARRAY_BUFFER, arr, gl.DYNAMIC_DRAW);
+    bind(flagProg, 'aPos', bufFlag, 3);
+    gl.uniform3fv(fp('uCol'), c);
+    gl.drawArrays(gl.TRIANGLES, 0, arr.length / 3);
+  };
+  if (game.flag) {
     const geo = flagGeometry(t * 0.001);
-    gl.useProgram(flagProg);
-    const fp = (n) => gl.getUniformLocation(flagProg, n);
-    gl.uniformMatrix3fv(fp('uRot'), false, rot);
-    gl.uniformMatrix4fv(fp('uProj'), false, mode === 'walk' ? walkProj : proj);
-    gl.uniform1f(fp('uDist'), camDist);
-    gl.uniform3fv(fp('uEye'), eye);
-    gl.uniform3fv(fp('uAmb'), amb);
-    gl.uniform3fv(fp('uKey'), key);
-    gl.uniform3fv(fp('uHorizon'), sky ? sky.horizon : SKY.horizon.day);
-    gl.uniform1f(fp('uFog'), mode === 'walk' ? 2.5 : 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufFlag);
-    for (const [arr, c] of [[geo.pole, [0.92, 0.92, 0.90]], [geo.cloth, [0.91, 0.22, 0.18]]]) {
-      gl.bufferData(gl.ARRAY_BUFFER, arr, gl.DYNAMIC_DRAW);
-      bind(flagProg, 'aPos', bufFlag, 3);
-      gl.uniform3fv(fp('uCol'), c);
-      gl.drawArrays(gl.TRIANGLES, 0, arr.length / 3);
+    flat(geo.pole, [0.92, 0.92, 0.90]);
+    flat(geo.cloth, [0.91, 0.22, 0.18]);
+  }
+  if (o.walk && twoP) {
+    for (const P of players) {
+      if (P === player || P.dead > 0) continue;
+      const fig = figureFaces(P);
+      // Top faces in full light, front and back a little darker, the
+      // sides darkest, so the blocks read as solid without normals.
+      [1, 0.86, 0.70].forEach((k, j) => {
+        flat(fig.body[j], FIG_COL[P.idx].map((c) => c * k));
+        flat(fig.head[j], SKIN.map((c) => c * k));
+      });
     }
   }
+}
 
-  if (outline) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.disable(gl.DEPTH_TEST);
-    gl.useProgram(outlineProg);
-    bind(outlineProg, 'aQuad', bufQuad, 2);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, sceneCol);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, sceneDepth);
-    gl.activeTexture(gl.TEXTURE0);
-    const ou = (n) => gl.getUniformLocation(outlineProg, n);
-    gl.uniform1i(ou('uCol'), 0);
-    gl.uniform1i(ou('uDepth'), 1);
-    // One CSS pixel wide, whatever the screen density.
-    gl.uniform2f(ou('uPx'), dpr / canvas.width, dpr / canvas.height);
-    gl.uniform2f(ou('uNF'), WALK_NEAR, WALK_FAR);
-    gl.uniform1f(ou('uFog'), 2.5);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  }
-
-  if (mode === 'map' && game.flag) {
-    // The flag as a red dot with a white ring; the real flag is a few
-    // pixels tall from out here. Depth-tested like the trail.
-    const r = game.flagR + FLAG_H;
-    gl.useProgram(markProg);
-    gl.uniformMatrix3fv(gl.getUniformLocation(markProg, 'uRot'), false, rot);
-    gl.uniformMatrix4fv(gl.getUniformLocation(markProg, 'uProj'), false, proj);
-    gl.uniform1f(gl.getUniformLocation(markProg, 'uDist'), dist);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufMark);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(game.flag.map((c) => c * r)), gl.DYNAMIC_DRAW);
-    bind(markProg, 'aP', bufMark, 3);
-    gl.uniform1f(gl.getUniformLocation(markProg, 'uRound'), 1);
-    gl.uniform1f(gl.getUniformLocation(markProg, 'uSize'), 12 * dpr);
-    gl.uniform3f(gl.getUniformLocation(markProg, 'uCol'), 1, 1, 1);
-    gl.drawArrays(gl.POINTS, 0, 1);
-    gl.uniform1f(gl.getUniformLocation(markProg, 'uSize'), 8 * dpr);
-    gl.uniform3f(gl.getUniformLocation(markProg, 'uCol'), 0.91, 0.22, 0.18);
-    gl.drawArrays(gl.POINTS, 0, 1);
-  }
-
-  if (mode === 'map' && trailN) {
-    // The trail, with the depth test on so the far side hides it.
-    gl.useProgram(markProg);
-    gl.uniformMatrix3fv(gl.getUniformLocation(markProg, 'uRot'), false, rot);
-    gl.uniformMatrix4fv(gl.getUniformLocation(markProg, 'uProj'), false, proj);
-    gl.uniform1f(gl.getUniformLocation(markProg, 'uDist'), dist);
-    gl.uniform1f(gl.getUniformLocation(markProg, 'uRound'), 1);
-    gl.uniform1f(gl.getUniformLocation(markProg, 'uSize'), 3 * dpr);
-    gl.uniform3f(gl.getUniformLocation(markProg, 'uCol'), 1.0, 0.84, 0.25);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufTrail);
-    if (trailDirty) { gl.bufferData(gl.ARRAY_BUFFER, trail.subarray(0, trailN * 3), gl.DYNAMIC_DRAW); trailDirty = false; }
-    bind(markProg, 'aP', bufTrail, 3);
-    gl.drawArrays(gl.POINTS, 0, trailN);
-  }
-
-  if (mode === 'map') {
-    // The player, always drawn on top so the arrow never hides in a valley:
-    // a white arrow, then a smaller red one inside it as the fill.
-    gl.disable(gl.DEPTH_TEST);
-    gl.useProgram(markProg);
-    gl.uniformMatrix3fv(gl.getUniformLocation(markProg, 'uRot'), false, rot);
-    gl.uniformMatrix4fv(gl.getUniformLocation(markProg, 'uProj'), false, proj);
-    gl.uniform1f(gl.getUniformLocation(markProg, 'uDist'), dist);
-    gl.bindBuffer(gl.ARRAY_BUFFER, bufMark);
-    gl.uniform1f(gl.getUniformLocation(markProg, 'uRound'), 0);
-    gl.bufferData(gl.ARRAY_BUFFER, arrowAt(0.05), gl.DYNAMIC_DRAW);
-    bind(markProg, 'aP', bufMark, 3);
-    gl.uniform3f(gl.getUniformLocation(markProg, 'uCol'), 1, 1, 1);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
-    gl.bufferData(gl.ARRAY_BUFFER, arrowAt(0.032), gl.DYNAMIC_DRAW);
-    gl.uniform3f(gl.getUniformLocation(markProg, 'uCol'), 0.95, 0.20, 0.15);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
-  }
-
-  requestAnimationFrame(frame);
+// A player seen by the other: a body block in their colour and a head,
+// standing on their spot and turned the way they face. About as tall as
+// the eye height, so the eyes sit in the head. Each box comes as three
+// lists of triangles: top, front and back, the two sides.
+function figureFaces(P) {
+  const up = P.p, f = P.f, sd = cross3(f, up);
+  // Sinks with the eye when wading, so the figure stands in the water.
+  const base = P.alt - (EYE - P.eye);
+  const at = (a, b, c) => [0, 1, 2].map((k) => up[k] * (base + a) + sd[k] * b + f[k] * c);
+  const box = (h0, h1, hw, hd) => {
+    const top = [], fb = [], lr = [];
+    const quad = (out, a, b, c, d) => out.push(...a, ...b, ...c, ...a, ...c, ...d);
+    quad(top, at(h1, -hw, -hd), at(h1, hw, -hd), at(h1, hw, hd), at(h1, -hw, hd));
+    for (const z of [-hd, hd]) quad(fb, at(h0, -hw, z), at(h0, hw, z), at(h1, hw, z), at(h1, -hw, z));
+    for (const x of [-hw, hw]) quad(lr, at(h0, x, -hd), at(h0, x, hd), at(h1, x, hd), at(h1, x, -hd));
+    return [new Float32Array(top), new Float32Array(fb), new Float32Array(lr)];
+  };
+  return { body: box(0, 0.0056, 0.0013, 0.0008), head: box(0.0058, 0.0080, 0.0011, 0.0011) };
 }
 
 function bind(prog, name, buf, comps) {
@@ -2130,6 +2275,8 @@ function bind(prog, name, buf, comps) {
   gl.vertexAttribPointer(loc, comps, gl.FLOAT, false, 0, 0);
 }
 
+players.push(makePlayer(0), makePlayer(1));
+player = players[0];
 resize();
 newPlanet((Math.random() * 4294967296) >>> 0);
 shownH.set(targetH);   // start at the empty-ocean level, no morph-in

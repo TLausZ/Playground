@@ -1155,6 +1155,7 @@ function finishAll() {
 
 function newPlanet(newSeed) {
   setMode('build');
+  spawnSpots = [];
   game.flag = null;
   if (ui.summit) ui.summit.style.display = 'none';
   trailN = 0;
@@ -1261,13 +1262,20 @@ function groundAt(d) {
   return [Math.hypot(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]), shownH[v]];
 }
 
+// Landing spots: dry ground from which the flag can be reached on foot,
+// through land and shallow water but no deep water. Filled by placeFlag;
+// empty before there is a flag, and then any dry ground will do.
+let spawnSpots = [];
 function spawn() {
-  // Any vertex a little above the sea; about 40 percent of the planet is
-  // land, so this finds one within a handful of tries.
   let v = 0;
-  for (let tries = 0; tries < 100000; tries++) {
-    v = (Math.random() * nVerts) | 0;
-    if (shownH[v] > 0.04) break;
+  if (spawnSpots.length) v = spawnSpots[(Math.random() * spawnSpots.length) | 0];
+  else {
+    // About 40 percent of the planet is land, so this finds a spot within
+    // a handful of tries.
+    for (let tries = 0; tries < 100000; tries++) {
+      v = (Math.random() * nVerts) | 0;
+      if (shownH[v] > 0.04) break;
+    }
   }
   player.p = [dirArr[v * 3], dirArr[v * 3 + 1], dirArr[v * 3 + 2]];
   const a = Math.abs(player.p[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
@@ -1294,9 +1302,9 @@ function land() {
   rebuildGeometry();
   geoDirty = false;
   bakeTriDirs();
+  placeFlag();
   spawn();
   morningAt(player.p);
-  placeFlag();
   setMode('walk');
 }
 
@@ -1613,12 +1621,41 @@ function placeFlag() {
   for (let v = 1; v < nVerts; v++) if (shownH[v] > shownH[top]) top = v;
   game.flag = [dirArr[top * 3], dirArr[top * 3 + 1], dirArr[top * 3 + 2]];
   game.flagR = Math.hypot(posArr[top * 3], posArr[top * 3 + 1], posArr[top * 3 + 2]);
+  spawnSpots = reachableFrom(top);
   game.start = performance.now();
   game.done = 0;
   game.summitUntil = 0;
   // localStorage can refuse, for example in a private window; then there
   // is simply no best time.
   try { game.best = +localStorage.getItem(bestKey()) || 0; } catch (e) { game.best = 0; }
+}
+// Flood fill over the mesh from the flag's vertex through every vertex not
+// in deep water. Height is linear along an edge, so an edge between two
+// such vertices never dips into deep water: the fill is exactly the ground
+// that can be walked or waded to. A jump could cross more; the fill does
+// not count on it.
+const FLAG_MIN_WALK = 0.15;  // landing spots at least this far from the flag, radians, when there are any
+function reachableFrom(start) {
+  const seen = new Uint8Array(nVerts);
+  const stack = [start];
+  seen[start] = 1;
+  const dry = [], far = [], F = game.flag;
+  while (stack.length) {
+    const v = stack.pop();
+    if (shownH[v] > 0.04) {
+      dry.push(v);
+      const k = dirArr[v * 3] * F[0] + dirArr[v * 3 + 1] * F[1] + dirArr[v * 3 + 2] * F[2];
+      if (k < Math.cos(FLAG_MIN_WALK)) far.push(v);
+    }
+    for (let j = vtOff[v]; j < vtOff[v + 1]; j++) {
+      const t = vtList[j] * 3;
+      for (let c = 0; c < 3; c++) {
+        const m = mesh.tris[t + c];
+        if (!seen[m] && shownH[m] > -DEEP) { seen[m] = 1; stack.push(m); }
+      }
+    }
+  }
+  return far.length ? far : dry;
 }
 const clock = (ms) => { const sec = Math.floor(ms / 1000); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
 function checkSummit(now) {

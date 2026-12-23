@@ -19,8 +19,10 @@ shallow and the deep water, so you can plan a route to another island, and
 a yellow trail of where you have been. A compass strip runs across the top
 of the walk view.
 
-The goal is a red flag on the highest point of the planet. The clock starts
-when you land and stops when you reach the flag; the best time is kept per
+The goal is a red flag on the highest point of the planet. You always land on
+ground from which the flag can be reached on foot, wading allowed, never
+through deep water. The clock starts when you land and stops when you reach
+the flag; the best time is kept per
 planet, and one seed always grows the same planet. A red flag in the compass
 strip shows which way to go, and the map marks the flag with a red dot.
 

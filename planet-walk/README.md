@@ -26,6 +26,12 @@ the flag; the best time is kept per
 planet, and one seed always grows the same planet. A red flag in the compass
 strip shows which way to go, and the map marks the flag with a red dot.
 
+Two can play at once: "2 Players" splits the screen down the middle. The
+left player walks with W A S D, runs with the left Shift and jumps with E;
+the right player uses the arrow keys, the right Shift and Enter. Both start
+side by side and race to the flag, each sees the other as a block figure in
+red or blue, and each hears their own footsteps on their own side.
+
 Days pass: the sky turns once every five minutes, three of light and two of
 night, with sunrise in the east, an orange sunset in the west and stars at
 night. The time of day depends on where you stand, so walking east brings

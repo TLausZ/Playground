@@ -2342,7 +2342,10 @@ function drawOrbit(t, sun, half) {
     gl.drawArrays(gl.POINTS, 0, 1);
     gl.uniform1f(mu('uSize'), 8 * dpr);
     gl.uniform3f(mu('uCol'), 0.91, 0.22, 0.18);
+    // Same spot, same depth as the white dot: the default LESS would drop it.
+    gl.depthFunc(gl.LEQUAL);
     gl.drawArrays(gl.POINTS, 0, 1);
+    gl.depthFunc(gl.LESS);
   }
   // Coins still lying about, as small gold dots, depth-tested.
   const left = coins.filter((c) => !c.taken);

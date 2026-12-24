@@ -63,7 +63,8 @@ Steilhänge brechen unabhängig von der Höhe zu Fels.
 Das UI bleibt ein einzelnes ruhiges Panel oben links, Akzentfarbe nur für den
 Titel und den aktiven Auto-Knopf. Keine weiteren Farben im UI: die Show ist
 der Planet. Einzige Ausnahme ist der Land-Knopf, er trägt den Akzentrand
-dauerhaft, weil er der Weg ins Spiel ist.
+dauerhaft, weil er der Weg ins Spiel ist. Darüber steht die Schwierigkeit als
+Reihe aus drei Knöpfen, der gewählte sieht aus wie der aktive Auto-Knopf.
 
 In der Ich-Ansicht wird die Bühne zum Taghimmel: Zenit im Blau des
 Atmosphärenrings, zum Horizont hin blass. Die Horizontfarbe ist zugleich der

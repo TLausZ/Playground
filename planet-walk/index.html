@@ -1062,6 +1062,38 @@ const flagProg = compile(`
 `);
 const bufFlag = gl.createBuffer();
 
+// Trees and stones: blocks with a colour and a normal per vertex, lit in
+// the same three steps as the ground.
+const propProg = compile(`
+  attribute vec3 aPos, aNrm, aCol;
+  uniform mat3 uRot;
+  uniform mat4 uProj;
+  uniform float uDist;
+  uniform vec3 uEye;
+  varying vec3 vV, vN, vC;
+  void main() {
+    vec3 p = uRot * (aPos - uEye);
+    p.z -= uDist;
+    vV = -p; vN = uRot * aNrm; vC = aCol;
+    gl_Position = uProj * vec4(p, 1.0);
+  }
+`, `
+  precision mediump float;
+  varying vec3 vV, vN, vC;
+  uniform vec3 uLight, uAmb, uKey, uHorizon;
+  uniform float uFog;
+  void main() {
+    float lam = max(0.0, dot(normalize(vN), normalize(uLight)));
+    lam = 0.5 * step(0.35, lam) + 0.5 * step(0.78, lam);
+    // Softer shadow than the ground, like the grass: a crown in full shadow
+    // would lose the colour it is recognised by.
+    vec3 col = vC * (uAmb + uKey * (0.45 + 0.55 * lam));
+    col = mix(col, uHorizon, 1.0 - exp(-length(vV) * uFog));
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+const bufProps = gl.createBuffer();
+
 // The outline needs a readable depth buffer; without the extension the
 // walk view simply renders straight to the screen, unlined.
 const depthExt = gl.getExtension('WEBGL_depth_texture');
@@ -1241,6 +1273,8 @@ function newPlanet(newSeed) {
   spawnSpots = [];
   game.flag = null;
   coins = [];
+  props = [];
+  propVerts = 0;
   for (const P of players) {
     P.ui.summit.style.display = 'none';
     P.trailN = 0;
@@ -1516,6 +1550,7 @@ function walk(dt) {
     for (let i = 0; i < 3; i++) f[i] -= k * p[i];
     norm(f);
   }
+  slideRound(m);
   const [r, h] = groundAt(player.p);
   const grounded = player.alt <= player.r + 1e-9;
   if (grounded && ((player.jumpQueued && !player.map) || held(c.jump))) { player.vy = JUMP_V; play('jump'); }
@@ -1789,6 +1824,7 @@ function placeFlag() {
   const reach = reachableFrom(top);
   spawnSpots = reach.spots;
   placeCoins(reach.dry);
+  placeProps();
   game.start = performance.now();
   // localStorage can refuse, for example in a private window; then there
   // is simply no best time.
@@ -1858,6 +1894,113 @@ function pickCoins() {
     c.taken = true;
     P.coins++;
     ping();
+  }
+}
+/* Trees and stones, landmarks to steer by. Each kind belongs to a height
+ * band and has its own silhouette and colour. Sizes are in metres, built
+ * from boxes: centre [x, up, z], size [x, up, z], colour, then optional turn
+ * about the vertical and lean towards x, both in radians. Trunks and stones
+ * reach below zero, so they do not float on a slope. `solid` is the radius
+ * the player slides round, always wider than the block at eye height. */
+const BARK = [0.40, 0.28, 0.18], PALE = [0.58, 0.55, 0.50], STONE = [0.50, 0.49, 0.47], STONE2 = [0.40, 0.40, 0.40];
+const KINDS = {
+  giant: { n: 1, h: [0.08, 0.45], solid: 2.6, boxes: [
+    [[0, 6, 0], [3, 16, 3], BARK],
+    [[0, 16, 0], [14, 6, 14], [1.0, 0.36, 0.04]], [[0, 21.5, 0], [9, 7, 9], [1.0, 0.48, 0.08]],
+    [[7, 14.5, 3], [5, 4, 5], [1.0, 0.48, 0.08]], [[-6, 14.6, -5], [6, 4, 6], [0.90, 0.27, 0.03]]] },
+  palm: { n: 8, h: [0.015, 0.055], solid: 0.9, boxes: [
+    [[0, 1.5, 0], [0.8, 5, 0.8], [0.56, 0.42, 0.27], 0, 0.1], [[0.9, 6, 0], [0.65, 5, 0.65], [0.56, 0.42, 0.27], 0, 0.25],
+    ...[0, 1, 2, 3, 4, 5].map((i) => { const a = i * Math.PI / 3;
+      return [[1.5 + Math.cos(a) * 2, 8.2, -Math.sin(a) * 2], [4.4, 0.3, 1.1], i % 2 ? [0.36, 0.62, 0.22] : [0.28, 0.52, 0.20], a, 0.35]; })] },
+  leaf: { n: 10, h: [0.075, 0.22], solid: 1.1, boxes: [
+    [[0, 2, 0], [1.2, 8, 1.2], BARK],
+    [[0, 7.6, 0], [6.4, 4.4, 6.4], [0.36, 0.60, 0.22]], [[0.6, 10.6, 0.3], [4.2, 2.6, 4.2], [0.45, 0.70, 0.28]],
+    [[-2.8, 6.6, 2], [3.2, 2.8, 3.2], [0.30, 0.52, 0.19]]] },
+  cherry: { n: 4, h: [0.075, 0.22], solid: 1.0, boxes: [
+    [[0, 1.8, 0], [1, 7.6, 1], [0.32, 0.20, 0.18]],
+    [[0, 6.6, 0], [9.4, 2.2, 9.4], [0.95, 0.58, 0.72]], [[-0.8, 8.5, 0.6], [6, 1.8, 6], [1.0, 0.72, 0.82]]] },
+  fir: { n: 12, h: [0.23, 0.48], solid: 1.0, boxes: [
+    [[0, 1.5, 0], [1, 7, 1], BARK],
+    [[0, 4.8, 0], [6, 2.4, 6], [0.10, 0.32, 0.20]], [[0, 7.2, 0], [4.6, 2.4, 4.6], [0.13, 0.38, 0.23], 0.3],
+    [[0, 9.6, 0], [3.2, 2.4, 3.2], [0.10, 0.32, 0.20]], [[0, 12, 0], [1.6, 2.4, 1.6], [0.13, 0.38, 0.23], 0.3]] },
+  dead: { n: 6, h: [0.5, 0.74], solid: 0.9, boxes: [
+    [[0, 3.5, 0], [0.9, 11, 0.9], PALE, 0, 0.05],
+    [[1.5, 6.2, 0], [0.45, 3.8, 0.45], PALE, 0, 0.9], [[-1.1, 7.6, 0.4], [0.4, 3.2, 0.4], PALE, 0.4, -0.8], [[0.4, 5, -1], [0.35, 2.8, 0.35], PALE, 1.57, 0.9]] },
+  needle: { n: 6, h: [0.03, 0.74], solid: 2.0, boxes: [
+    [[0, 1, 0], [2.6, 6, 2.2], STONE], [[0.2, 5.4, 0.1], [1.9, 3.4, 1.6], STONE2, 0.3], [[0.1, 8.4, 0], [1.1, 3, 1], STONE, 0.7]] },
+  cairn: { n: 8, h: [0.03, 0.74], solid: 1.7, boxes: [
+    [[0, 0, 0], [2.2, 2, 2], STONE2], [[0.1, 1.4, 0], [1.6, 0.8, 1.4], STONE, 0.6], [[0, 2.1, 0.1], [0.9, 0.6, 0.9], STONE2, 1.1]] },
+  boulder: { n: 14, h: [0.03, 0.74], solid: 1.9, boxes: [
+    [[0, 0.2, 0], [2.6, 2.4, 2], STONE], [[0.2, 0.3, 0.1], [2, 3, 1.8], STONE2, 0.8]] },
+};
+const PROP_APART = 0.17;     // radians between two trees or stones, so each one stands out
+let props = [], propVerts = 0;   // { d, solid }
+// Same generator idea as the coins: one seed, one set of trees.
+function placeProps() {
+  props = [];
+  const out = [], rng = mulberry32((seed ^ 0x7ee5) >>> 0);
+  for (const name in KINDS) {
+    const K = KINDS[name];
+    for (let n = 0, tries = 0; n < K.n && tries < 4000; tries++) {
+      const v = (rng() * nVerts) | 0;
+      if (shownH[v] < K.h[0] || shownH[v] > K.h[1]) continue;
+      const d = vdir(v), nr = [nrmArr[v * 3], nrmArr[v * 3 + 1], nrmArr[v * 3 + 2]];
+      if (dot3(norm(nr), d) < 0.85) continue;      // too steep to stand on
+      // Clear of the flag, the coins and each other, and never where deep
+      // water is one vertex away: a trunk there could block the only path.
+      const near = (p, a) => dot3(p, d) > Math.cos(a);
+      if (near(game.flag, name === 'giant' ? 0.4 : 0.06) || coins.some((c) => near(c.d, 0.03)) || props.some((q) => near(q.d, PROP_APART))) continue;
+      let shore = false;
+      for (let j = vtOff[v]; j < vtOff[v + 1]; j++) for (let c = 0; c < 3; c++) if (shownH[mesh.tris[vtList[j] * 3 + c]] < -DEEP) shore = true;
+      if (shore) continue;
+      const s = (0.85 + rng() * 0.3) / METRES;
+      props.push({ d, solid: K.solid * s });
+      addProp(out, K.boxes, d, groundAt(d)[0], s, rng() * Math.PI * 2);
+      n++;
+    }
+  }
+  propVerts = out.length / 9;
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufProps);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.STATIC_DRAW);
+}
+// Appends the boxes of one tree or stone as triangles: position, normal,
+// colour. s is radius units per metre, yaw turns the whole thing.
+function addProp(out, boxes, d, r, s, yaw) {
+  const a = norm(cross3(Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], d)), b = cross3(a, d);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const X = a.map((c, k) => c * cy + b[k] * sy), Z = a.map((c, k) => b[k] * cy - c * sy);
+  const world = (v) => [0, 1, 2].map((k) => X[k] * v[0] + d[k] * v[1] + Z[k] * v[2]);
+  for (const [c, size, col, turn = 0, lean = 0] of boxes) {
+    const ct = Math.cos(turn), st = Math.sin(turn), cl = Math.cos(lean), sl = Math.sin(lean);
+    // The box's own axes: leaned towards x first, then turned.
+    const ax = [[cl * ct, -sl, -cl * st], [sl * ct, cl, -sl * st], [st, 0, ct]].map(world);
+    const o = world(c).map((x, k) => d[k] * r + x * s);
+    for (let i = 0; i < 3; i++) for (const sg of [-1, 1]) {
+      const n = ax[i].map((x) => x * sg), u = ax[(i + 1) % 3], w = ax[(i + 2) % 3];
+      const hi = size[i] * s / 2, hu = size[(i + 1) % 3] * s / 2, hw = size[(i + 2) % 3] * s / 2;
+      for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]])
+        out.push(...o.map((x, k) => x + n[k] * hi + u[k] * hu * p + w[k] * hw * q), ...n, ...col);
+    }
+  }
+}
+// Pushes the player out of a trunk or stone. Walking into it slides them
+// past: along the side they already lean to, and with an extra sideways
+// step, or a dead-centre hit would just stop.
+function slideRound(m) {
+  const p = player.p, f = player.f;
+  for (const q of props) {
+    const k = dot3(p, q.d);
+    if (k < Math.cos(q.solid)) continue;
+    const away = [0, 1, 2].map((i) => p[i] - k * q.d[i]);
+    if (Math.hypot(...away) < 1e-7) away.splice(0, 3, ...f);
+    norm(away);
+    const side = cross3(away, q.d), over = q.solid - Math.acos(Math.min(1, k));
+    const step = m ? over * (dot3(f, side) * m < 0 ? -1 : 1) : 0;
+    for (let i = 0; i < 3; i++) p[i] = q.d[i] * Math.cos(q.solid) + away[i] * Math.sin(q.solid) + side[i] * step;
+    norm(p);
+    const t = dot3(f, p);
+    for (let i = 0; i < 3; i++) f[i] -= t * p[i];
+    norm(f);
   }
 }
 const vdir = (v) => [dirArr[v * 3], dirArr[v * 3 + 1], dirArr[v * 3 + 2]];
@@ -2467,6 +2610,27 @@ function drawScene(o, t) {
   }
 
   if (mode === 'build') return;
+  if (propVerts) {
+    gl.useProgram(propProg);
+    const pp = (n) => gl.getUniformLocation(propProg, n);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufProps);
+    ['aPos', 'aNrm', 'aCol'].forEach((n, i) => {
+      const loc = gl.getAttribLocation(propProg, n);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 36, i * 12);
+    });
+    gl.uniformMatrix3fv(pp('uRot'), false, rot);
+    gl.uniformMatrix4fv(pp('uProj'), false, o.projM);
+    gl.uniform1f(pp('uDist'), o.camDist);
+    gl.uniform3fv(pp('uEye'), o.eye);
+    gl.uniform3fv(pp('uLight'), o.light);
+    gl.uniform3fv(pp('uAmb'), o.amb);
+    gl.uniform3fv(pp('uKey'), o.key);
+    gl.uniform3fv(pp('uHorizon'), o.horizon);
+    // Less haze than the ground: landmarks have to keep their colour far off.
+    gl.uniform1f(pp('uFog'), o.walk ? 0.8 : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, propVerts);
+  }
   gl.useProgram(flagProg);
   const fp = (n) => gl.getUniformLocation(flagProg, n);
   gl.uniformMatrix3fv(fp('uRot'), false, rot);

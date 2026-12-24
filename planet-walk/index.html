@@ -574,6 +574,7 @@ function bakeNoise() {
 
 const targetH = new Float32Array(nVerts);
 const shownH = new Float32Array(nVerts);
+let peak = -1;   // highest vertex, where the flag goes; -1 while cells are still open
 function computeTargets() {
   computeCellHeights();
   for (let v = 0; v < nVerts; v++) {
@@ -588,6 +589,11 @@ function computeTargets() {
       h += roughNoise[v] * 0.14 * Math.min(1, h * 2.2);
     }
     targetH[v] = h;
+  }
+  peak = -1;
+  if (settled === nCells) {
+    peak = 0;
+    for (let v = 1; v < nVerts; v++) if (targetH[v] > targetH[peak]) peak = v;
   }
 }
 
@@ -1776,8 +1782,7 @@ let chosen = 'medium', level = 'medium';
 // there was a choice, so the old records stay.
 const bestKey = () => 'planet-walk-best-' + seed + (level === 'medium' ? '' : '-' + level);
 function placeFlag() {
-  let top = 0;
-  for (let v = 1; v < nVerts; v++) if (shownH[v] > shownH[top]) top = v;
+  const top = peak;
   game.flag = [dirArr[top * 3], dirArr[top * 3 + 1], dirArr[top * 3 + 2]];
   game.flagR = Math.hypot(posArr[top * 3], posArr[top * 3 + 1], posArr[top * 3 + 2]);
   level = chosen;
@@ -2325,19 +2330,20 @@ function drawOrbit(t, sun, half) {
   gl.disable(gl.BLEND);
 
   drawScene({ eye: ZERO, camDist, light, amb, key: KEY_DAY, horizon: SKY.horizon.day, projM, walk: false, outline: false, map }, t);
-  if (!map) return;
+  if (peak < 0) return;
 
   gl.useProgram(markProg);
   const mu = (n) => gl.getUniformLocation(markProg, n);
   gl.uniformMatrix3fv(mu('uRot'), false, rot);
   gl.uniformMatrix4fv(mu('uProj'), false, projM);
   gl.uniform1f(mu('uDist'), camDist);
-  if (game.flag) {
+  {
     // The flag as a red dot with a white ring; the real flag is a few
-    // pixels tall from out here. Depth-tested like the trail.
-    const r = game.flagR + FLAG_H;
+    // pixels tall from out here. Depth-tested like the trail. Read from the
+    // mesh, so on a planet just finished it rises with its mountain.
+    const at = [0, 1, 2].map((k) => posArr[peak * 3 + k]), k = 1 + FLAG_H / Math.hypot(...at);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufMark);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(game.flag.map((c) => c * r)), gl.DYNAMIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(at.map((c) => c * k)), gl.DYNAMIC_DRAW);
     bind(markProg, 'aP', bufMark, 3);
     gl.uniform1f(mu('uRound'), 1);
     gl.uniform1f(mu('uSize'), 12 * dpr);
@@ -2350,6 +2356,7 @@ function drawOrbit(t, sun, half) {
     gl.drawArrays(gl.POINTS, 0, 1);
     gl.depthFunc(gl.LESS);
   }
+  if (!map) return;
   // Coins still lying about, as small gold dots, depth-tested.
   const left = coins.filter((c) => !c.taken);
   if (left.length) {

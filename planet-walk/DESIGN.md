@@ -91,7 +91,8 @@ goldenen Kreis (#f5c542 mit Rand #a8781a).
 
 Die Gipfelflagge ist rot (0.91, 0.22, 0.18) an einem weissen Mast, flach
 gefärbt und vom Licht der Tageszeit getroffen. Im Kompass steht sie als
-kleines rotes Fähnchen, auf der Karte als roter Punkt mit weissem Ring. Der
+kleines rotes Fähnchen, auf der Karte und auf dem fertig gebauten
+Planeten als roter Punkt mit weissem Ring. Der
 Timer ist eine Pille im Panel-Stil oben links, auf der Karte oben in der
 Mitte, die Bestzeit kleiner und gedämpft daneben. «Summit!» erscheint gross
 und weiss mit weichem Schatten über dem Bild, ohne Fläche dahinter.

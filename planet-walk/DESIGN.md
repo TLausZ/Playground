@@ -105,7 +105,9 @@ Panel-Stil (gleicher Hintergrund, Blur, Rand unten). N trägt die
 Akzentfarbe, die anderen Richtungen die Textfarbe, eine kleine Marke in
 Akzentfarbe zeigt die Blickrichtung. Die runden Knöpfe für Ton und «?» sitzen
 darunter. Auf der Karte zeigen Punkte in der Spielerfarbe den
-bisherigen Weg, Gelb ist dort den Münzen vorbehalten.
+bisherigen Weg, Gelb ist dort den Münzen vorbehalten. In der Ich-Ansicht
+schweben dieselben Punkte knapp über dem Gras, 55 % deckend, und verblassen
+innert 60 Sekunden.
 
 Die Ich-Ansicht ist cel-shaded: Das Licht auf Land fällt in drei Stufen
 (Schatten, halb, voll), die Geländefarben sind klare Flächen ohne Verlauf

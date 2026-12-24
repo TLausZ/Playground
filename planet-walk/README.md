@@ -16,7 +16,9 @@ Wading is slower than walking, and wading along the shelves gets you to some
 of the other islands. **M** switches to the outside view, with a red
 arrow where the player stands, pointing the way they face; the map shows the
 shallow and the deep water, so you can plan a route to another island, and
-a yellow trail of where you have been. A compass strip runs across the top
+a red trail of where you have been, blue for the second player. The last
+minute of it also hangs in the air in the walk view, fading, so you can follow
+each other. A compass strip runs across the top
 of the walk view.
 
 The goal is a red flag on the highest point of the planet. You always land on
@@ -24,7 +26,7 @@ ground from which the flag can be reached on foot, wading allowed, never
 through deep water. The clock starts when you land and stops when you reach
 the flag; the best time is kept per
 planet, and one seed always grows the same planet. A red flag in the compass
-strip shows which way to go, and the map marks the flag with a red dot.
+strip shows which way to go and how many metres are left as the crow flies, and the map marks the flag with a red dot.
 
 Two can play at once: "2 Players" splits the screen down the middle. The
 left player walks with W A S D, runs with the left Shift and jumps with E;

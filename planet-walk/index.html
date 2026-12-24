@@ -11,6 +11,8 @@
     --ui-border: rgba(159, 216, 255, 0.22);
     --ui-text: rgba(226, 234, 244, 0.94);
     --ui-accent: #9fd8ff;
+    --p1: rgb(204, 44, 36);
+    --p2: rgb(44, 96, 214);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
@@ -69,17 +71,21 @@
   /* On the map the panel holds the top left. */
   body.map #timer { top: 16px; left: 50%; transform: translateX(-50%); }
   /* Two players: the screen splits down the middle, each half has its own
-     compass, timer and messages; the timers carry the player's colour. */
+     compass, timer and messages. You never see your own figure, so a frame
+     round each half and a filled timer tell you which colour you are. */
   body.two.walk #timer2, body.two.map #timer2 { display: block; }
-  body.two #timer { border-color: rgba(232, 57, 47, 0.85); }
-  body.two #timer2 { border-color: rgba(64, 120, 235, 0.85); left: calc(50% + 16px); }
+  body.two #timer { background: var(--p1); border-color: var(--p1); }
+  body.two #timer2 { background: var(--p2); border-color: var(--p2); left: calc(50% + 16px); }
+  body.two #timer span, body.two #timer2 span { color: #fff; }
   body.two.map #timer { transform: translateX(calc(-100% - 4px)); }
   body.two.map #timer2 { top: 16px; left: 50%; transform: translateX(4px); }
   body.two #summit, body.two #drown { right: 50%; }
   body.two #summit2, body.two #drown2 { left: 50%; }
-  #split { position: fixed; z-index: 10; top: 0; bottom: 0; left: calc(50% - 1px); width: 2px;
-    display: none; pointer-events: none; background: rgba(10, 14, 22, 0.9); }
-  body.two.walk #split { display: block; }
+  body.two.walk::before, body.two.walk::after { content: ""; position: fixed; z-index: 11;
+    top: 30px; bottom: 0; width: 50%; box-sizing: border-box; pointer-events: none;
+    border: 5px solid var(--p1); }
+  body.two.walk::before { left: 0; }
+  body.two.walk::after { left: 50%; border-color: var(--p2); }
   .lands { display: flex; gap: 6px; }
   #summit, #summit2 { position: fixed; inset: 0; z-index: 12; display: none; pointer-events: none;
     flex-direction: column; align-items: center; justify-content: center;
@@ -125,7 +131,6 @@
 </div>
 <canvas id="compass"></canvas>
 <canvas id="compass2"></canvas>
-<div id="split"></div>
 <button id="sound" aria-label="sound on or off"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="currentColor" stroke="none"/><path class="waves" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.5 6.5 0 0 1 0 9"/><path class="slash" d="M10.5 5.5l4 5M14.5 5.5l-4 5"/></svg></button>
 <button id="help">?</button>
 <div id="keys">

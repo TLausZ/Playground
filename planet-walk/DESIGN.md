@@ -89,6 +89,12 @@ Münzen sind gold (Flächen 1.0, 0.80, 0.22; Rand 0.72, 0.50, 0.10), auf
 der Karte gelbe Punkte. Im Timer steht der Münzzähler hinter einem kleinen
 goldenen Kreis (#f5c542 mit Rand #a8781a).
 
+Bäume und Steine bestehen aus Quadern in flachen Farben, passend zur
+Klotzfigur, mit Konturlinien. Jede Art hat eine eigene Silhouette: Palme
+(0.28, 0.52, 0.20), Laubbaum hellgrün (0.36, 0.60, 0.22), Kirschbaum rosa
+(0.95, 0.58, 0.72), Tanne dunkelgrün (0.10, 0.32, 0.20), toter Baum und
+Steine grau. Orange (1.0, 0.36, 0.04) gehört allein dem Riesenbaum.
+
 Die Gipfelflagge ist rot (0.91, 0.22, 0.18) an einem weissen Mast, flach
 gefärbt und vom Licht der Tageszeit getroffen. Im Kompass steht sie als
 kleines rotes Fähnchen, auf der Karte und auf dem fertig gebauten

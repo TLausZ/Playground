@@ -40,6 +40,11 @@ M opens the big map with the menu for both. Both start
 side by side and race to the flag, each sees the other as a block figure in
 red or blue, and each hears their own footsteps on their own side.
 
+Trees and stones help you find your way: palms on the beach, leafy trees and
+a few pink cherries in the grass, firs in the forest, dead trees and stones
+higher up, and one giant orange tree on every planet. They stand in the same
+spots on the same planet and show on the map too. You slide round them.
+
 Twelve gold coins lie about the land, the same spots on the same planet.
 Each coin takes five seconds off your time at the flag, so the one who
 arrives second can still win with more coins. A coin taken is gone for the

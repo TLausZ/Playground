@@ -2094,6 +2094,9 @@ for (const b of document.querySelectorAll('#levels button')) b.addEventListener(
     o.classList.toggle('on', o === b);
     o.setAttribute('aria-pressed', o === b);
   }
+  // Every choice is a fresh race: a new planet, grown at once like Finish.
+  newPlanet((Math.random() * 4294967296) >>> 0);
+  finishAll();
 });
 document.getElementById('bLand').addEventListener('click', () => land(false));
 document.getElementById('bLand2').addEventListener('click', () => land(true));

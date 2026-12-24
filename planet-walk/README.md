@@ -24,7 +24,8 @@ of the walk view.
 The goal is a red flag on the highest point of the planet. You always land on
 ground from which the flag can be reached on foot, wading allowed, never
 through deep water. Easy, Medium and Hard set how far from the flag you land:
-60 to 140 metres, 160 to 280, or 320 and more, less if the island is too small. The clock starts when you land and stops when you reach
+60 to 140 metres, 160 to 280, or 320 and more, less if the island is too small.
+Picking one grows a new planet. The clock starts when you land and stops when you reach
 the flag; the best time is kept per
 planet and difficulty, and one seed always grows the same planet. A red flag in the compass
 strip shows which way to go and how many metres are left as the crow flies, and the map marks the flag with a red dot.

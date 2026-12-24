@@ -147,7 +147,7 @@
   <div><b>space</b>jump</div>
   <div><b>two fingers</b>look around</div>
   <div><b>click</b>look with the trackpad, Esc to stop</div>
-  <div><b>M</b>map</div>
+  <div><b>M</b>map, walking keys turn it</div>
   <div class="head">2 players</div>
   <div><b>W A S D</b>left player</div>
   <div><b>arrows</b>right player</div>
@@ -1334,7 +1334,7 @@ function makePlayer(i) {
   const compass = id('compass');
   return {
     idx: i, p: [0, 1, 0], f: [0, 0, -1], look: 0, r: 1, alt: 1, vy: 0, eye: EYE, h: 1, dead: 0,
-    jumpQueued: false, map: false, stride: 0, done: 0, final: 0, coins: 0, summitUntil: 0,
+    jumpQueued: false, map: false, globe: [0, 0], stride: 0, done: 0, final: 0, coins: 0, summitUntil: 0,
     trail: new Float32Array(TRAIL_MAX * 4), trailN: 0, trailDirty: false, trailLast: [0, 0, 0], bufTrail: gl.createBuffer(),
     grassAt: null, grassVerts: 0, bufGrass: gl.createBuffer(),
     ui: { drown: id('drown'), timer: id('timer'), summit: id('summit'), compass, cctx: compass.getContext('2d') },
@@ -1473,6 +1473,7 @@ function setMode(m) {
   if (m === 'map') {
     // Turn the planet so the player faces the camera.
     [yaw, pitch] = facing(player.p);
+    keys.clear();     // a walking key still down must not spin the globe
   }
 }
 
@@ -1506,7 +1507,12 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   // With two players each opens a map in their own half; the other plays on.
-  if (mode === 'walk' && !e.repeat) for (const P of active()) if (ctlOf(P).map.includes(e.code)) P.map = !P.map;
+  if (mode === 'walk' && !e.repeat) for (const P of active()) if (ctlOf(P).map.includes(e.code)) {
+    P.map = !P.map;
+    P.globe = [0, 0];
+    // A walking key still down must not spin the globe.
+    for (const c of Object.values(ctlOf(P)).flat()) keys.delete(c);
+  }
   // Firefox opens its quick search on the slash key.
   if (e.code === 'Slash' && mode !== 'build') e.preventDefault();
   // Space and Enter must not reach a focused button, or they would press
@@ -1525,6 +1531,20 @@ window.addEventListener('keyup', (e) => {
 });
 window.addEventListener('blur', () => { keys.clear(); showHeld(); });
 
+const pressed = (codes) => codes.some((c) => keys.has(c));
+
+// On a map the walking keys move the view round the globe: adds this
+// frame's turn to a, [yaw, pitch], and stops at the poles. base is the
+// orientation a is counted from.
+const GLOBE_SPEED = 1.5;     // radians per second
+function turnGlobe(a, c, dt, base = [0, 0]) {
+  const dir = (plus, minus) => (pressed(plus) ? 1 : 0) - (pressed(minus) ? 1 : 0);
+  a[0] += dir(c.left, c.right) * GLOBE_SPEED * dt;
+  const p = base[1] + a[1] + dir(c.fwd, c.back) * GLOBE_SPEED * dt;
+  a[1] = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, p)) - base[1];
+  return a;
+}
+
 function walk(dt) {
   if (player.dead > 0) {
     player.dead -= dt;
@@ -1532,7 +1552,7 @@ function walk(dt) {
     return;
   }
   // Reading the map means standing still: no keys, but a jump still lands.
-  const held = (codes) => !player.map && codes.some((c) => keys.has(c));
+  const held = (codes) => !player.map && pressed(codes);
   const c = ctlOf(player);
   const t = (held(c.right) ? 1 : 0) - (held(c.left) ? 1 : 0);
   if (t) turn(t * TURN_SPEED * dt);
@@ -2308,7 +2328,13 @@ function frame(t) {
   lastT = t;
   if (mode === 'build' && !dragging && t > idleAt) yaw += spin;
   if (auto && t - lastAuto > 240 && settled < nCells) { lastAuto = t; growChunk(); }
-  if (mode === 'walk') { trailClock += dt; for (const P of active()) { player = P; walk(dt); } }
+  if (mode === 'walk') { trailClock += dt; for (const P of active()) {
+    player = P;
+    walk(dt);
+    if (P.map) turnGlobe(P.globe, ctlOf(P), dt, facing(P.p));
+  } }
+  // The big map belongs to both, so either set of keys turns it.
+  if (mode === 'map') [yaw, pitch] = turnGlobe([yaw, pitch], SOLO, dt);
   player = players[0];
   updateTimer(performance.now());
   skyAngle += dt * Math.PI * 2 / DAY_LENGTH;
@@ -2450,7 +2476,7 @@ function drawOrbit(t, sun, half) {
   const projM = half ? projHalf : proj;
   // In a narrow half the camera backs off until the planet fits the width.
   const camDist = half ? Math.min(8, 4.2 * Math.max(1, 0.95 / aspect)) : dist;
-  if (half) updateRot(...facing(me.p)); else updateRot(yaw, pitch);
+  if (half) { const [y, p] = facing(me.p); updateRot(y + me.globe[0], p + me.globe[1]); } else updateRot(yaw, pitch);
   // The map shows the real sun, so the night side is dark and the line
   // between day and night moves across the planet. While the planet is
   // still being built the light stays as in WFC Planet.

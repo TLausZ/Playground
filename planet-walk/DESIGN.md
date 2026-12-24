@@ -18,7 +18,7 @@ color:
   light-dusk: [0.95, 0.55, 0.30] # key at sunset
   light-moon: [0.22, 0.27, 0.42] # key at night, from the opposite of the sun
   ambient-night: [0.07, 0.09, 0.16]
-  trail: [1.0, 0.84, 0.25]       # map trail dots
+  trail: [1.0, 0.42, 0.36]       # map trail dots, player 1
   marker: [0.95, 0.20, 0.15]     # player arrow on the map, white rim
   ink: [0.07, 0.09, 0.11]        # walk view outlines, 85% over the colour
   ui:
@@ -75,7 +75,7 @@ bleibt nachts im schwachen bläulichen Mondlicht lesbar, Spielen soll auch
 nachts gehen.
 
 Im Splitscreen ist Spieler 1 rot (Figur 0.88, 0.24, 0.20; Kartenpfeil
-0.95, 0.20, 0.15; Spur gelb wie allein) und Spieler 2 blau (Figur 0.22,
+0.95, 0.20, 0.15; Spur hellrot 1.0, 0.42, 0.36, auch allein) und Spieler 2 blau (Figur 0.22,
 0.46, 0.92; Kartenpfeil 0.22, 0.48, 0.96; Spur hellblau 0.55, 0.88, 1.0).
 Die Figuren haben einen hautfarbenen Kopf (0.96, 0.80, 0.64). Jede
 Hälfte hat einen 5 px breiten Rahmen in der Spielerfarbe, der Timer ist damit
@@ -104,7 +104,8 @@ Oben läuft in der Ich-Ansicht ein Kompassband über die ganze Breite, im
 Panel-Stil (gleicher Hintergrund, Blur, Rand unten). N trägt die
 Akzentfarbe, die anderen Richtungen die Textfarbe, eine kleine Marke in
 Akzentfarbe zeigt die Blickrichtung. Die runden Knöpfe für Ton und «?» sitzen
-darunter. Auf der Karte zeigen gelbe Punkte den bisherigen Weg.
+darunter. Auf der Karte zeigen Punkte in der Spielerfarbe den
+bisherigen Weg, Gelb ist dort den Münzen vorbehalten.
 
 Die Ich-Ansicht ist cel-shaded: Das Licht auf Land fällt in drei Stufen
 (Schatten, halb, voll), die Geländefarben sind klare Flächen ohne Verlauf

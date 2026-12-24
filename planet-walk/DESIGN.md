@@ -77,9 +77,10 @@ nachts gehen.
 Im Splitscreen ist Spieler 1 rot (Figur 0.88, 0.24, 0.20; Kartenpfeil
 0.95, 0.20, 0.15; Spur gelb wie allein) und Spieler 2 blau (Figur 0.22,
 0.46, 0.92; Kartenpfeil 0.22, 0.48, 0.96; Spur hellblau 0.55, 0.88, 1.0).
-Die Figuren haben einen hautfarbenen Kopf (0.96, 0.80, 0.64). Die Timer
-tragen einen Rand in der Spielerfarbe. Zwischen den Hälften steht ein
-2 px breiter dunkler Strich.
+Die Figuren haben einen hautfarbenen Kopf (0.96, 0.80, 0.64). Jede
+Hälfte hat einen 5 px breiten Rahmen in der Spielerfarbe, der Timer ist damit
+gefüllt, Text weiss (rot 204, 44, 36; blau 44, 96, 214, etwas dunkler als die
+Figuren, damit die Schrift lesbar bleibt).
 
 Münzen sind gold (Flächen 1.0, 0.80, 0.22; Rand 0.72, 0.50, 0.10), auf
 der Karte gelbe Punkte. Im Timer steht der Münzzähler hinter einem kleinen

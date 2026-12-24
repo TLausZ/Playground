@@ -36,7 +36,8 @@ left player walks with W A S D, runs with the left Shift and jumps with E;
 the right player uses the arrow keys, the right Shift and Enter. Q and the
 key next to the right Shift (- or /) open a map in that player's half only:
 reading it means standing still while the clock and the other player go on.
-M opens the big map with the menu for both. Both start
+M opens the big map with the menu for both. On any map the walking keys turn
+the globe. Both start
 side by side and race to the flag, each sees the other as a block figure in
 red or blue, and each hears their own footsteps on their own side.
 

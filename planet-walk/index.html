@@ -11,6 +11,7 @@
     --ui-border: rgba(159, 216, 255, 0.22);
     --ui-text: rgba(226, 234, 244, 0.94);
     --ui-accent: #9fd8ff;
+    --bar: 54px;   /* compass height, everything below it follows */
     --p1: rgb(204, 44, 36);
     --p2: rgb(44, 96, 214);
   }
@@ -61,7 +62,7 @@
   #keys .head { margin-top: 8px; color: rgba(226, 234, 244, 0.62); font-size: 12px; }
   #held { margin-top: 6px; min-height: 1.7em; color: rgba(226, 234, 244, 0.62); font-size: 12px; }
   #keys b { color: var(--ui-accent); font-weight: 600; display: inline-block; min-width: 92px; }
-  #timer, #timer2 { position: fixed; z-index: 11; top: 44px; left: 16px; display: none;
+  #timer, #timer2 { position: fixed; z-index: 11; top: calc(var(--bar) + 14px); left: 16px; display: none;
     padding: 6px 12px; border-radius: 14px; background: var(--ui-bg);
     border: 1px solid var(--ui-border); color: var(--ui-text);
     font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums;
@@ -82,7 +83,7 @@
   body.two #summit, body.two #drown { right: 50%; }
   body.two #summit2, body.two #drown2 { left: 50%; }
   body.two.walk::before, body.two.walk::after { content: ""; position: fixed; z-index: 11;
-    top: 30px; bottom: 0; width: 50%; box-sizing: border-box; pointer-events: none;
+    top: var(--bar); bottom: 0; width: 50%; box-sizing: border-box; pointer-events: none;
     border: 5px solid var(--p1); }
   body.two.walk::before { left: 0; }
   body.two.walk::after { left: 50%; border-color: var(--p2); }
@@ -100,7 +101,7 @@
     background: rgba(18, 70, 130, 0.62); color: #fff;
     font-size: 44px; font-weight: 700; letter-spacing: 0.04em; }
   /* The compass: a strip across the whole top of the walk view. */
-  #compass, #compass2 { position: fixed; z-index: 10; top: 0; left: 0; width: 100%; height: 30px;
+  #compass, #compass2 { position: fixed; z-index: 10; top: 0; left: 0; width: 100%; height: var(--bar);
     display: none; pointer-events: none; background: var(--ui-bg);
     border-bottom: 1px solid var(--ui-border);
     -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
@@ -110,8 +111,8 @@
   body.two #compass { width: 50%; }
   #compass2 { left: 50%; width: 50%; }
   body.two.walk #compass2 { display: block; }
-  body.walk #help, body.walk #sound { top: 44px; }
-  body.walk #keys { top: 86px; }
+  body.walk #help, body.walk #sound { top: calc(var(--bar) + 14px); }
+  body.walk #keys { top: calc(var(--bar) + 56px); }
 </style>
 </head>
 <body>
@@ -1956,9 +1957,14 @@ function chime() {
   });
 }
 
+/* The planet's own metre: a radius of 200 m puts the eye 1.6 m above the
+ * ground and makes the way round the equator about 1,250 m. */
+const METRES = 200;
+
 /* The compass strip: half the horizon across the full width, a tick every
  * 15 degrees, a label every 45. North is the planet's pole, the axis the
- * sky turns round. */
+ * sky turns round. Letters on top, below them the flag with its distance,
+ * ticks along the bottom. */
 const POINTS8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 function heading() {
   const p = player.p, f = player.f, k = p[1];
@@ -1976,16 +1982,16 @@ function drawCompass() {
   cctx.clearRect(0, 0, w, h);
   const head = heading(), pxPerDeg = w / 180;
   cctx.textAlign = 'center';
-  cctx.font = '600 12px ui-sans-serif, system-ui, -apple-system, sans-serif';
+  cctx.font = '600 15px ui-sans-serif, system-ui, -apple-system, sans-serif';
   for (let deg = Math.ceil((head - 95) / 15) * 15; deg <= head + 95; deg += 15) {
     const x = w / 2 + (deg - head) * pxPerDeg;
     const d = ((deg % 360) + 360) % 360;
     const major = d % 45 === 0;
     cctx.fillStyle = 'rgba(226, 234, 244, 0.5)';
-    cctx.fillRect(Math.round(x), h - (major ? 8 : 5), 1, major ? 8 : 5);
+    cctx.fillRect(Math.round(x), h - (major ? 9 : 5), 1, major ? 9 : 5);
     if (major) {
       cctx.fillStyle = d === 0 ? '#9fd8ff' : 'rgba(226, 234, 244, 0.94)';
-      cctx.fillText(POINTS8[d / 45], x, 15);
+      cctx.fillText(POINTS8[d / 45], x, 20);
     }
   }
   if (game.flag) {
@@ -2002,17 +2008,24 @@ function drawCompass() {
       const rel = ((bearing - head + 540) % 360) - 180;
       const x = Math.max(8, Math.min(w - 14, w / 2 + rel * pxPerDeg));
       cctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-      cctx.fillRect(Math.round(x), 6, 1.5, 19);
+      cctx.fillRect(Math.round(x), 25, 2, 19);
       cctx.fillStyle = '#e8392f';
       cctx.beginPath();
-      cctx.moveTo(x + 1.5, 6); cctx.lineTo(x + 11, 10); cctx.lineTo(x + 1.5, 14);
+      cctx.moveTo(x + 2, 25); cctx.lineTo(x + 13, 30); cctx.lineTo(x + 2, 35);
       cctx.fill();
+      // Distance along the ground as the crow flies; it moves to the left
+      // of the pole where the strip ends.
+      const label = Math.round(Math.acos(Math.min(1, k)) * METRES) + ' m';
+      const right = x + 18 + cctx.measureText(label).width < w - 6;
+      cctx.textAlign = right ? 'left' : 'right';
+      cctx.fillStyle = 'rgba(226, 234, 244, 0.94)';
+      cctx.fillText(label, right ? x + 18 : x - 6, 40);
     }
   }
   // The fixed mark for where the player looks.
   cctx.fillStyle = '#9fd8ff';
   cctx.beginPath();
-  cctx.moveTo(w / 2 - 5, 0); cctx.lineTo(w / 2 + 5, 0); cctx.lineTo(w / 2, 6);
+  cctx.moveTo(w / 2 - 6, 0); cctx.lineTo(w / 2 + 6, 0); cctx.lineTo(w / 2, 7);
   cctx.fill();
 }
 

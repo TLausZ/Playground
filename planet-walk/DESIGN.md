@@ -101,7 +101,9 @@ Mitte, rot oder blau, etwa jedes zwanzigste Büschel im Grasgürtel. Gras
 trägt keine Konturlinien.
 
 Oben läuft in der Ich-Ansicht ein Kompassband über die ganze Breite, im
-Panel-Stil (gleicher Hintergrund, Blur, Rand unten). N trägt die
+Panel-Stil (gleicher Hintergrund, Blur, Rand unten), 54 px hoch: oben die
+Richtungen in 15 px, darunter das Fähnchen mit der Distanz in Metern, unten
+die Striche. N trägt die
 Akzentfarbe, die anderen Richtungen die Textfarbe, eine kleine Marke in
 Akzentfarbe zeigt die Blickrichtung. Die runden Knöpfe für Ton und «?» sitzen
 darunter. Auf der Karte zeigen Punkte in der Spielerfarbe den

@@ -32,6 +32,13 @@ the right player uses the arrow keys, the right Shift and Enter. Both start
 side by side and race to the flag, each sees the other as a block figure in
 red or blue, and each hears their own footsteps on their own side.
 
+Twelve gold coins lie about the land, the same spots on the same planet.
+Each coin takes five seconds off your time at the flag, so the one who
+arrives second can still win with more coins. A coin taken is gone for the
+other player, and drowning costs half of what you carry. With two players
+the first to arrive waits at the flag; when both are there, both halves
+show who won.
+
 Days pass: the sky turns once every five minutes, three of light and two of
 night, with sunrise in the east, an orange sunset in the west and stars at
 night. The time of day depends on where you stand, so walking east brings

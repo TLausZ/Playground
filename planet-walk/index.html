@@ -810,6 +810,34 @@ const markProg = compile(`
 `);
 const bufMark = gl.createBuffer();
 
+// The trail in the walk view: see-through dots hanging just above the
+// grass, sized by distance, fading out as they age.
+const trailProg = compile(`
+  attribute vec4 aP;        // position, w the trail clock when it was laid
+  uniform mat3 uRot;
+  uniform mat4 uProj;
+  uniform vec3 uEye;
+  uniform float uNow, uLife;
+  uniform float uH;         // viewport height in pixels
+  uniform float uMin;       // smallest dot in pixels
+  varying float vA;
+  void main() {
+    vec3 p = uRot * (aP.xyz - uEye);
+    gl_Position = uProj * vec4(p, 1.0);
+    gl_PointSize = max(uMin, 0.0009 * uProj[1][1] * 0.5 * uH / max(gl_Position.w, 0.001));
+    // Dots right in front of the eye would fill the view, so they fade too.
+    vA = 0.55 * clamp(1.0 - (uNow - aP.w) / uLife, 0.0, 1.0) * smoothstep(0.004, 0.012, length(p));
+  }
+`, `
+  precision mediump float;
+  uniform vec3 uCol;
+  varying float vA;
+  void main() {
+    if (length(gl_PointCoord - 0.5) > 0.5) discard;
+    gl_FragColor = vec4(uCol, vA);
+  }
+`);
+
 /* ------------------------------------------------------------------
  * Grass and flowers, walk view only: tufts of two crossed upright quads
  * with a pixel texture whose gaps are cut out, so each tuft reads as grass
@@ -1255,7 +1283,7 @@ function makePlayer(i) {
   return {
     idx: i, p: [0, 1, 0], f: [0, 0, -1], look: 0, r: 1, alt: 1, vy: 0, eye: EYE, h: 1, dead: 0,
     jumpQueued: false, stride: 0, done: 0, final: 0, coins: 0, summitUntil: 0,
-    trail: new Float32Array(TRAIL_MAX * 3), trailN: 0, trailDirty: false, trailLast: [0, 0, 0], bufTrail: gl.createBuffer(),
+    trail: new Float32Array(TRAIL_MAX * 4), trailN: 0, trailDirty: false, trailLast: [0, 0, 0], bufTrail: gl.createBuffer(),
     grassAt: null, grassVerts: 0, bufGrass: gl.createBuffer(),
     ui: { drown: id('drown'), timer: id('timer'), summit: id('summit'), compass, cctx: compass.getContext('2d') },
   };
@@ -1549,13 +1577,17 @@ function daylight(e) {
   };
 }
 
-/* The trail: a point every few steps, drawn on the map as dots. */
+/* The trail: a point every few steps, drawn as dots. The map keeps all of
+ * it, the walk view shows only the last TRAIL_LIFE seconds, fading, so one
+ * player can follow the other. The clock stands still while the map is open. */
+const TRAIL_LIFE = 60;
+let trailClock = 0;
 const TRAIL_MAX = 100000;    // ponytail: about 40 minutes of walking, then it stops growing; a ring buffer if that is too short
 function trailAdd() {
   const P = player;
   if (P.trailN >= TRAIL_MAX || (P.trailN && dot3(P.trailLast, P.p) > Math.cos(0.0025))) return;
   const r = P.r + 0.003;
-  P.trail.set([P.p[0] * r, P.p[1] * r, P.p[2] * r], P.trailN * 3);
+  P.trail.set([P.p[0] * r, P.p[1] * r, P.p[2] * r, trailClock], P.trailN * 4);
   P.trailN++;
   P.trailLast = P.p.slice();
   P.trailDirty = true;
@@ -2076,7 +2108,7 @@ function frame(t) {
   lastT = t;
   if (mode === 'build' && !dragging && t > idleAt) yaw += spin;
   if (auto && t - lastAuto > 240 && settled < nCells) { lastAuto = t; growChunk(); }
-  if (mode === 'walk') for (const P of active()) { player = P; walk(dt); }
+  if (mode === 'walk') { trailClock += dt; for (const P of active()) { player = P; walk(dt); } }
   player = players[0];
   updateTimer(performance.now());
   skyAngle += dt * Math.PI * 2 / DAY_LENGTH;
@@ -2110,11 +2142,17 @@ function frame(t) {
     // the scene seen from their eyes. One outline pass afterwards covers
     // both strips.
     const views = active(), vw = Math.round(canvas.width / views.length);
+    // The viewport does not clip the edge of a point, the scissor does:
+    // without it trail dots spill into the other half.
+    gl.enable(gl.SCISSOR_TEST);
     views.forEach((P, i) => {
       player = P;
-      gl.viewport(i * vw, 0, i === views.length - 1 ? canvas.width - i * vw : vw, canvas.height);
+      const strip = [i * vw, 0, i === views.length - 1 ? canvas.width - i * vw : vw, canvas.height];
+      gl.viewport(...strip);
+      gl.scissor(...strip);
       drawWalk(t, sun, outline, views.length);
     });
+    gl.disable(gl.SCISSOR_TEST);
     player = players[0];
     gl.viewport(0, 0, canvas.width, canvas.height);
     if (outline) {
@@ -2256,8 +2294,8 @@ function drawOrbit(t, sun) {
     gl.uniform1f(mu('uSize'), 3 * dpr);
     gl.uniform3fv(mu('uCol'), TRAIL_COL[P.idx]);
     gl.bindBuffer(gl.ARRAY_BUFFER, P.bufTrail);
-    if (P.trailDirty) { gl.bufferData(gl.ARRAY_BUFFER, P.trail.subarray(0, P.trailN * 3), gl.DYNAMIC_DRAW); P.trailDirty = false; }
-    bind(markProg, 'aP', P.bufTrail, 3);
+    if (P.trailDirty) { gl.bufferData(gl.ARRAY_BUFFER, P.trail.subarray(0, P.trailN * 4), gl.DYNAMIC_DRAW); P.trailDirty = false; }
+    bind(markProg, 'aP', P.bufTrail, 4);
     gl.drawArrays(gl.POINTS, 0, P.trailN);
   }
   // The players, always drawn on top so an arrow never hides in a valley:
@@ -2383,6 +2421,36 @@ function drawScene(o, t) {
       });
     }
   }
+  if (o.walk) drawTrails(o);
+}
+
+// The recent trails in the walk view. They write neither depth nor alpha,
+// so the outline pass draws no lines round the dots.
+function drawTrails(o) {
+  gl.useProgram(trailProg);
+  const tu = (n) => gl.getUniformLocation(trailProg, n);
+  gl.uniformMatrix3fv(tu('uRot'), false, rot);
+  gl.uniformMatrix4fv(tu('uProj'), false, o.projM);
+  gl.uniform3fv(tu('uEye'), o.eye);
+  gl.uniform1f(tu('uNow'), trailClock);
+  gl.uniform1f(tu('uLife'), TRAIL_LIFE);
+  gl.uniform1f(tu('uH'), canvas.height);
+  gl.uniform1f(tu('uMin'), 2 * dpr);
+  gl.enable(gl.BLEND);
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+  gl.depthMask(false);
+  for (const P of active()) {
+    let from = P.trailN;
+    while (from > 0 && trailClock - P.trail[from * 4 - 1] < TRAIL_LIFE) from--;
+    if (from === P.trailN) continue;
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufMark);
+    gl.bufferData(gl.ARRAY_BUFFER, P.trail.subarray(from * 4, P.trailN * 4), gl.DYNAMIC_DRAW);
+    bind(trailProg, 'aP', bufMark, 4);
+    gl.uniform3fv(tu('uCol'), TRAIL_COL[P.idx]);
+    gl.drawArrays(gl.POINTS, 0, P.trailN - from);
+  }
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
 }
 
 // A player seen by the other: a body block in their colour and a head,

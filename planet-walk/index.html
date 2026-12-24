@@ -153,6 +153,8 @@
   <div><b>arrows</b>right player</div>
   <div><b>shift</b>left or right shift</div>
   <div><b>E / enter</b>jump</div>
+  <div><b>Q / -</b>own map</div>
+  <div><b>M</b>map and menu for both</div>
   <div id="held"></div>
 </div>
 <div id="drown">You drowned!</div>
@@ -1155,6 +1157,7 @@ function rebuildGeometry() {
 let yaw = 0.6, pitch = -0.25, dist = 4.2, spin = 0.0016;
 let W = 0, H = 0, dpr = 1;
 const proj = new Float32Array(16);
+const projHalf = new Float32Array(16);       // the map in one half of the split screen
 const walkProj = new Float32Array(16);
 const walkProjHalf = new Float32Array(16);   // one half of the split screen
 const WALK_TAN = Math.tan(0.62);          // ~70 degree vertical fov
@@ -1174,6 +1177,7 @@ function resize() {
   canvas.height = Math.round(H * dpr);
   gl.viewport(0, 0, canvas.width, canvas.height);
   perspective(proj, 1 / Math.tan(0.30), W / H, 0.1, 10);     // ~34 degree fov
+  perspective(projHalf, 1 / Math.tan(0.30), W / 2 / H, 0.1, 10);
   // The near plane has to sit well inside the eye height, or the ground
   // right in front of the feet gets clipped away.
   perspective(walkProj, 1 / WALK_TAN, W / H, WALK_NEAR, WALK_FAR);
@@ -1183,9 +1187,11 @@ function resize() {
 window.addEventListener('resize', resize);
 
 const rot = new Float32Array(9);
-function updateRot() {
-  const cy = Math.cos(yaw), sy = Math.sin(yaw);
-  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+// Yaw and pitch that turn the point p of the planet towards the camera.
+const facing = (p) => [-Math.atan2(p[0], p[2]), Math.atan2(p[1], Math.hypot(p[0], p[2]))];
+function updateRot(yw, pt) {
+  const cy = Math.cos(yw), sy = Math.sin(yw);
+  const cp = Math.cos(pt), sp = Math.sin(pt);
   // Yaw about the poles, then pitch toward the camera; column-major mat3.
   rot.set([
     cy, sy * sp, -sy * cp,
@@ -1288,7 +1294,7 @@ function makePlayer(i) {
   const compass = id('compass');
   return {
     idx: i, p: [0, 1, 0], f: [0, 0, -1], look: 0, r: 1, alt: 1, vy: 0, eye: EYE, h: 1, dead: 0,
-    jumpQueued: false, stride: 0, done: 0, final: 0, coins: 0, summitUntil: 0,
+    jumpQueued: false, map: false, stride: 0, done: 0, final: 0, coins: 0, summitUntil: 0,
     trail: new Float32Array(TRAIL_MAX * 4), trailN: 0, trailDirty: false, trailLast: [0, 0, 0], bufTrail: gl.createBuffer(),
     grassAt: null, grassVerts: 0, bufGrass: gl.createBuffer(),
     ui: { drown: id('drown'), timer: id('timer'), summit: id('summit'), compass, cctx: compass.getContext('2d') },
@@ -1419,15 +1425,14 @@ function land(two) {
 
 function setMode(m) {
   mode = m;
+  for (const P of players) P.map = false;
   document.body.classList.toggle('walk', m === 'walk');
   document.body.classList.toggle('map', m === 'map');
   if (m !== 'walk' && document.pointerLockElement) document.exitPointerLock();
   if (m === 'build') ui.keys.style.display = 'none';
   if (m === 'map') {
     // Turn the planet so the player faces the camera.
-    const [px, py, pz] = player.p;
-    yaw = -Math.atan2(px, pz);
-    pitch = Math.atan2(py, Math.hypot(px, pz));
+    [yaw, pitch] = facing(player.p);
   }
 }
 
@@ -1441,10 +1446,12 @@ function lookBy(a) { player.look = Math.max(-1.3, Math.min(1.3, player.look + a)
 const keys = new Set();
 // Keys per player. Alone, both sets work and Space jumps; two players each
 // get one half of the keyboard. Space is left out then: it sits under both.
-const SOLO = { fwd: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'] };
+const SOLO = { fwd: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], run: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], map: [] };
 const DUO = [
-  { fwd: ['KeyW'], back: ['KeyS'], left: ['KeyA'], right: ['KeyD'], run: ['ShiftLeft'], jump: ['KeyE'] },
-  { fwd: ['ArrowUp'], back: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], run: ['ShiftRight'], jump: ['Enter'] },
+  { fwd: ['KeyW'], back: ['KeyS'], left: ['KeyA'], right: ['KeyD'], run: ['ShiftLeft'], jump: ['KeyE'], map: ['KeyQ'] },
+  // Slash is the key next to the right Shift, a minus on Swiss and German
+  // keyboards.
+  { fwd: ['ArrowUp'], back: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], run: ['ShiftRight'], jump: ['Enter'], map: ['Slash'] },
 ];
 const ctlOf = (P) => twoP ? DUO[P.idx] : SOLO;
 // The keys held right now, in the help popover: shows whether this
@@ -1458,6 +1465,10 @@ window.addEventListener('keydown', (e) => {
     else if (mode === 'map') setMode('walk');
     return;
   }
+  // With two players each opens a map in their own half; the other plays on.
+  if (mode === 'walk' && !e.repeat) for (const P of active()) if (ctlOf(P).map.includes(e.code)) P.map = !P.map;
+  // Firefox opens its quick search on the slash key.
+  if (e.code === 'Slash' && mode !== 'build') e.preventDefault();
   // Space and Enter must not reach a focused button, or they would press
   // Land again.
   if (e.code === 'Space' || (e.code === 'Enter' && mode !== 'build')) e.preventDefault();
@@ -1473,7 +1484,6 @@ window.addEventListener('keyup', (e) => {
   showHeld();
 });
 window.addEventListener('blur', () => { keys.clear(); showHeld(); });
-const held = (codes) => codes.some((c) => keys.has(c));
 
 function walk(dt) {
   if (player.dead > 0) {
@@ -1481,6 +1491,8 @@ function walk(dt) {
     if (player.dead <= 0) spawn();
     return;
   }
+  // Reading the map means standing still: no keys, but a jump still lands.
+  const held = (codes) => !player.map && codes.some((c) => keys.has(c));
   const c = ctlOf(player);
   const t = (held(c.right) ? 1 : 0) - (held(c.left) ? 1 : 0);
   if (t) turn(t * TURN_SPEED * dt);
@@ -1500,7 +1512,7 @@ function walk(dt) {
   }
   const [r, h] = groundAt(player.p);
   const grounded = player.alt <= player.r + 1e-9;
-  if (grounded && (player.jumpQueued || held(c.jump))) { player.vy = JUMP_V; play('jump'); }
+  if (grounded && ((player.jumpQueued && !player.map) || held(c.jump))) { player.vy = JUMP_V; play('jump'); }
   player.jumpQueued = false;
   player.alt += player.vy * dt;
   player.vy -= GRAVITY * dt;
@@ -2179,14 +2191,15 @@ function frame(t) {
     // the scene seen from their eyes. One outline pass afterwards covers
     // both strips.
     const views = active(), vw = Math.round(canvas.width / views.length);
+    const strip = (i) => [i * vw, 0, i === views.length - 1 ? canvas.width - i * vw : vw, canvas.height];
     // The viewport does not clip the edge of a point, the scissor does:
     // without it trail dots spill into the other half.
     gl.enable(gl.SCISSOR_TEST);
     views.forEach((P, i) => {
+      if (P.map) return;
       player = P;
-      const strip = [i * vw, 0, i === views.length - 1 ? canvas.width - i * vw : vw, canvas.height];
-      gl.viewport(...strip);
-      gl.scissor(...strip);
+      gl.viewport(...strip(i));
+      gl.scissor(...strip(i));
       drawWalk(t, sun, outline, views.length);
     });
     gl.disable(gl.SCISSOR_TEST);
@@ -2211,8 +2224,22 @@ function frame(t) {
       gl.uniform1f(ou('uFog'), 2.5);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
+    // A half that shows the map comes after the outline pass, straight onto
+    // the screen: the map has no outlines.
+    gl.enable(gl.SCISSOR_TEST);
+    views.forEach((P, i) => {
+      if (!P.map) return;
+      player = P;
+      gl.viewport(...strip(i));
+      gl.scissor(...strip(i));
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      drawCompass();
+      drawOrbit(t, sun, true);
+    });
+    gl.disable(gl.SCISSOR_TEST);
+    player = players[0];
   } else {
-    drawOrbit(t, sun);
+    drawOrbit(t, sun, false);
   }
 
   requestAnimationFrame(frame);
@@ -2264,14 +2291,20 @@ function drawWalk(t, sun, outline, n) {
   drawScene({ eye, camDist: 0, light, amb: sky.amb, key: sky.key, horizon: sky.horizon, projM, walk: true, outline }, t);
 }
 
-// The outside view: building the planet, or the map.
-function drawOrbit(t, sun) {
-  updateRot();
+// The outside view: building the planet, the map, or with `half` the map
+// of `player` in their half of the split screen, turned to where they stand.
+function drawOrbit(t, sun, half) {
+  const me = player, map = half || mode === 'map';
+  const aspect = W / (half ? 2 : 1) / H;
+  const projM = half ? projHalf : proj;
+  // In a narrow half the camera backs off until the planet fits the width.
+  const camDist = half ? Math.min(8, 4.2 * Math.max(1, 0.95 / aspect)) : dist;
+  if (half) updateRot(...facing(me.p)); else updateRot(yaw, pitch);
   // The map shows the real sun, so the night side is dark and the line
   // between day and night moves across the planet. While the planet is
   // still being built the light stays as in WFC Planet.
-  const light = mode === 'map' ? mulRot(sun) : SUN;
-  const amb = mode === 'map' ? [0.10, 0.12, 0.18] : AMB_DAY;
+  const light = map ? mulRot(sun) : SUN;
+  const amb = map ? [0.10, 0.12, 0.18] : AMB_DAY;
 
   // Stars and halo, additive, no depth.
   gl.disable(gl.DEPTH_TEST);
@@ -2283,19 +2316,19 @@ function drawOrbit(t, sun) {
   gl.useProgram(haloProg);
   bind(haloProg, 'aQuad', bufQuad, 2);
   const f = 1 / Math.tan(0.30);
-  const rClipY = f / dist;                 // planet radius in clip units
-  gl.uniform2f(gl.getUniformLocation(haloProg, 'uScale'), rClipY / (W / H), rClipY);
+  const rClipY = f / camDist;                 // planet radius in clip units
+  gl.uniform2f(gl.getUniformLocation(haloProg, 'uScale'), rClipY / aspect, rClipY);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   gl.disable(gl.BLEND);
 
-  drawScene({ eye: ZERO, camDist: dist, light, amb, key: KEY_DAY, horizon: SKY.horizon.day, projM: proj, walk: false, outline: false }, t);
-  if (mode !== 'map') return;
+  drawScene({ eye: ZERO, camDist, light, amb, key: KEY_DAY, horizon: SKY.horizon.day, projM, walk: false, outline: false, map }, t);
+  if (!map) return;
 
   gl.useProgram(markProg);
   const mu = (n) => gl.getUniformLocation(markProg, n);
   gl.uniformMatrix3fv(mu('uRot'), false, rot);
-  gl.uniformMatrix4fv(mu('uProj'), false, proj);
-  gl.uniform1f(mu('uDist'), dist);
+  gl.uniformMatrix4fv(mu('uProj'), false, projM);
+  gl.uniform1f(mu('uDist'), camDist);
   if (game.flag) {
     // The flag as a red dot with a white ring; the real flag is a few
     // pixels tall from out here. Depth-tested like the trail.
@@ -2336,11 +2369,12 @@ function drawOrbit(t, sun) {
     gl.drawArrays(gl.POINTS, 0, P.trailN);
   }
   // The players, always drawn on top so an arrow never hides in a valley:
-  // a white arrow, then a smaller one in the player's colour inside it.
+  // a white arrow, then a smaller one in the player's colour inside it. The
+  // reader's own arrow comes last, on top of the other.
   gl.disable(gl.DEPTH_TEST);
   gl.bindBuffer(gl.ARRAY_BUFFER, bufMark);
   gl.uniform1f(mu('uRound'), 0);
-  for (const P of active()) {
+  for (const P of [...active().filter((P) => P !== me), me]) {
     player = P;
     gl.bufferData(gl.ARRAY_BUFFER, arrowAt(0.05), gl.DYNAMIC_DRAW);
     bind(markProg, 'aP', bufMark, 3);
@@ -2350,7 +2384,7 @@ function drawOrbit(t, sun) {
     gl.uniform3fv(mu('uCol'), ARROW_COL[P.idx]);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
-  player = players[0];
+  player = me;
 }
 
 // Colours per player: arrow and trail on the map, the figure in the walk
@@ -2378,7 +2412,7 @@ function drawScene(o, t) {
   gl.uniform1f(pu('uRim'), o.walk ? 0 : 1);
   gl.uniform1f(pu('uFog'), o.walk ? 2.5 : 0);
   gl.uniform1f(pu('uToon'), o.outline ? 1 : 0);
-  gl.uniform1f(pu('uZones'), mode === 'map' ? 1 : 0);
+  gl.uniform1f(pu('uZones'), o.map ? 1 : 0);
   gl.uniform3fv(pu('uAmb'), o.amb);
   gl.uniform3fv(pu('uKey'), o.key);
   gl.uniform3fv(pu('uHorizon'), o.horizon);

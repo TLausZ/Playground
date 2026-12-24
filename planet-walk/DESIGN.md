@@ -81,7 +81,9 @@ Im Splitscreen ist Spieler 1 rot (Figur 0.88, 0.24, 0.20; Kartenpfeil
 Die Figuren haben einen hautfarbenen Kopf (0.96, 0.80, 0.64). Jede
 Hälfte hat einen 5 px breiten Rahmen in der Spielerfarbe, der Timer ist damit
 gefüllt, Text weiss (rot 204, 44, 36; blau 44, 96, 214, etwas dunkler als die
-Figuren, damit die Schrift lesbar bleibt).
+Figuren, damit die Schrift lesbar bleibt). Die eigene Karte füllt nur die
+eigene Hälfte, Rahmen, Kompass und Timer bleiben stehen, der eigene Pfeil liegt
+zuoberst.
 
 Münzen sind gold (Flächen 1.0, 0.80, 0.22; Rand 0.72, 0.50, 0.10), auf
 der Karte gelbe Punkte. Im Timer steht der Münzzähler hinter einem kleinen

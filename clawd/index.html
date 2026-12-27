@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clawd at 50 fps</title>
+<meta name="description" content="Unofficial fan project: eight Clawd animations with generated in-between frames. Clawd and the artwork are © Anthropic.">
+<style>
+  :root {
+    color-scheme: dark;
+    --ink: #151312; --surface: #1e1b19; --line: #332e2a;
+    --text: #e8e3db; --muted: #9b938a; --accent: #ffcc33;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: clamp(20px, 4vw, 48px) 16px; background: var(--ink); color: var(--text); font: 14px/1.6 var(--mono); }
+  header, main, footer { max-width: 1200px; margin: 0 auto; }
+  h1 { margin: 0 0 8px; font-size: 20px; }
+  header p { margin: 0 0 8px; max-width: 72ch; color: var(--muted); }
+  header p.notice { color: var(--text); }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 28px 24px; margin-block: 32px; }
+  h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  figure { margin: 0; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  img { display: block; width: 100%; height: auto; }
+  figcaption { text-align: center; font-size: 12px; color: var(--muted); }
+  a { color: var(--accent); }
+  footer { padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Clawd at 50 fps</h1>
+  <p>The little Clawd animations from claude.ai/code run at 12 frames per second. Here they are next to versions with generated in-between frames.</p>
+  <p class="notice">Unofficial fan project, not made or endorsed by Anthropic. Clawd and the artwork are © Anthropic.</p>
+</header>
+<main>
+  <section>
+    <h2>Laptop</h2>
+    <div class="pair">
+      <figure><img src="12fps/laptop.gif" alt="Clawd opens a laptop, the default animation above the input box, original" width="550" height="370"><figcaption>original <a href="12fps/laptop.gif" download>12 fps</a></figcaption></figure>
+      <figure><img src="50fps/laptop.gif" alt="Clawd opens a laptop, the default animation above the input box, with in-between frames" width="550" height="370"><figcaption>in-betweens <a href="50fps/laptop.gif" download>50 fps</a></figcaption></figure>
+    </div>
+  </section>
+  <section>
+    <h2>Sleep</h2>
+    <div class="pair">
+      <figure><img src="12fps/sleep.gif" alt="Clawd dozes off after a minute without input, original" width="550" height="370"><figcaption>original <a href="12fps/sleep.gif" download>12 fps</a></figcaption></figure>
+      <figure><img src="50fps/sleep.gif" alt="Clawd dozes off after a minute without input, with in-between frames" width="550" height="370"><figcaption>in-betweens <a href="50fps/sleep.gif" download>50 fps</a></figcaption></figure>
+    </div>
+  </section>
+  <section>
+    <h2>Stretch</h2>
+    <div class="pair">
+      <figure><img src="12fps/stretch.gif" alt="Clawd stretches after waking up, original" width="550" height="370"><figcaption>original <a href="12fps/stretch.gif" download>12 fps</a></figcaption></figure>
+      <figure><img src="50fps/stretch.gif" alt="Clawd stretches after waking up, with in-between frames" width="550" height="370"><figcaption>in-betweens <a href="50fps/stretch.gif" download>50 fps</a></figcaption></figure>
+    </div>
+  </section>
+  <section>
+    <h2>Walk</h2>
+    <div class="pair">
+      <figure><img src="12fps/walk.gif" alt="Clawd walks on the spot, original" width="550" height="370"><figcaption>original <a href="12fps/walk.gif" download>12 fps</a></figcaption></figure>
+      <figure><img src="50fps/walk.gif" alt="Clawd walks on the spot, with in-between frames" width="550" height="370"><figcaption>in-betweens <a href="50fps/walk.gif" download>50 fps</a></figcaption></figure>
+    </div>
+  </section>
+  <section>
+    <h2>Cloud ride</h2>
+    <div class="pair">
+      <figure><img src="12fps/cloud-ride.gif" alt="Clawd rides on a cloud, original" width="550" height="370"><figcaption>original <a href="12fps/cloud-ride.gif" download>12 fps</a></figcaption></figure>
+      <figure><img src="50fps/cloud-ride.gif" alt="Clawd rides on a cloud, with in-between frames" width="550" height="370"><figcaption>in-betweens <a href="50fps/cloud-ride.gif" download>50 fps</a></figcaption></figure>
+    </div>
+  </section>
+  <section>
+    <h2>Ice skates</h2>
+    <div class="pair">
+      <figure><img src="12fps/ice-skates.gif" alt="Clawd skates in a blue knitted hat and spins, original" width="550" height="370"><figcaption>original <a href="12fps/ice-skates.gif" download>12 fps</a></figcaption></figure>
+      <figure><img src="50fps/ice-skates.gif" alt="Clawd skates in a blue knitted hat and spins, with in-between frames" width="550" height="370"><figcaption>in-betweens <a href="50fps/ice-skates.gif" download>50 fps</a></figcaption></figure>
+    </div>
+  </section>
+  <section>
+    <h2>Snowman</h2>
+    <div class="pair">
+      <figure><img src="12fps/snowman.gif" alt="Clawd builds a snowman with a hat, original" width="550" height="370"><figcaption>original <a href="12fps/snowman.gif" download>12 fps</a></figcaption></figure>
+      <figure><img src="50fps/snowman.gif" alt="Clawd builds a snowman with a hat, with in-between frames" width="550" height="370"><figcaption>in-betweens <a href="50fps/snowman.gif" download>50 fps</a></figcaption></figure>
+    </div>
+  </section>
+  <section>
+    <h2>Gift</h2>
+    <div class="pair">
+      <figure><img src="12fps/gift.gif" alt="Clawd lifts a wrapped gift, original" width="550" height="370"><figcaption>original <a href="12fps/gift.gif" download>12 fps</a></figcaption></figure>
+      <figure><img src="50fps/gift.gif" alt="Clawd lifts a wrapped gift, with in-between frames" width="550" height="370"><figcaption>in-betweens <a href="50fps/gift.gif" download>50 fps</a></figcaption></figure>
+    </div>
+  </section>
+</main>
+<footer>Clawd and the artwork, including the 50 fps versions derived from it, are © Anthropic and excluded from this repository's MIT license. <a href="https://github.com/TLausZ/Playground/tree/main/clawd">Readme</a></footer>
+</body>
+</html>

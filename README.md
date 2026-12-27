@@ -179,10 +179,26 @@ or try the live versions: **<https://tlausz.github.io/Playground/>**
   </p>
 </td>
 </tr>
+<tr>
+<td colspan="2" valign="top">
+  <a href="clawd/">
+    <img src="clawd/preview.webp" alt="Clawd at 50 fps">
+  </a>
+  <h3><a href="clawd/">Clawd at 50 fps</a></h3>
+  <p>
+    Eight of the small Clawd animations from claude.ai/code, next to versions
+    with generated in-between frames. Unofficial fan project, Clawd and the
+    artwork are © Anthropic.<br>
+    readme: <a href="clawd/README.md">/clawd/README.md</a><br>
+    live: <a href="https://tlausz.github.io/Playground/clawd/">/clawd/</a>
+  </p>
+</td>
+</tr>
 </table>
 
 ## License
 
 [MIT](LICENSE), unless a project's README says otherwise. Xenolith is a port of
 a Turtletoy work and keeps its CC BY-NC-SA 4.0 license, and the Hairlines
-figures belong to Lucas Marques (MIT).
+figures belong to Lucas Marques (MIT). Clawd and the artwork in
+[clawd](clawd/) are © Anthropic and excluded from the MIT license.

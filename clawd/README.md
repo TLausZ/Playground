@@ -13,7 +13,19 @@ Small Clawd animations play above the input box on claude.ai/code. They run at 1
 
 Each one comes as WebP and as GIF, 550 × 370 pixels with a transparent background. The frames are identical, but the WebP files are about seven times smaller, so the readme and the page show those. 50 fps is the practical ceiling for GIF, because frame delays are counted in hundredths of a second and browsers slow down anything shorter than two.
 
-The in-betweens come from a script. It matches the pixels of one pose to the next, moves the shapes along that path and blends their outlines. Eyes stay rigid rectangles. Fast moves still smear, most visibly the spin on ice skates, where the poses are too far apart to guess what lies between them.
+The in-betweens come from `inbetween.py`. It matches the pixels of one pose to the next, moves the shapes along that path and blends their outlines. Eyes stay rigid rectangles. Fast moves still smear, most visibly the spin on ice skates, where the poses are too far apart to guess what lies between them.
+
+To run it again, or on pixel art of your own:
+
+```bash
+pip install numpy scipy pillow
+```
+
+```bash
+python3 inbetween.py
+```
+
+Without arguments it turns everything in `12fps/` into `50fps/`, in about a minute. It also takes single files and an output folder: `python3 inbetween.py my.webp -o out`. It expects 12 fps and 10 pixels per art cell, and the colour groups in `family()` are tuned to Clawd.
 
 ## Animations
 
@@ -34,4 +46,4 @@ Every animation is available as GIF and as WebP, at 12 and at 50 fps. The links 
 
 Clawd and the artwork are © Anthropic. That covers every GIF and WebP in this folder, including the 50 fps versions, which are derived from the original artwork. They are **excluded from this repository's MIT license**. For any use of your own, ask Anthropic.
 
-The MIT license applies only to the code of `index.html`.
+The MIT license applies only to the code: `index.html` and `inbetween.py`.
